@@ -21,13 +21,14 @@
 3. 对照失败模式清单排障：先查索引与 Top-K 文本，再改切分 / K / 提示。
 4. 会做 chunk 大小 / 重叠 / K 的对照实验，用数据选帕累托可接受点。
 5. 对多模态 RAG 建立地图级认知：文本稳了再加图文链路。
+6. 能说明 Agentic RAG 比单次检索多了哪些步骤，并为失败检索准备降级与评测。
 
 ## 重点分级
 
 | 级别 | 内容 | 要求 |
 |------|------|------|
 | **必掌握** | 最小知识库、评测召回、失败模式 | 能跑通并诊断 |
-| **建议掌握** | chunk 策略实验 | 能用数据说话 |
+| **建议掌握** | chunk 策略实验、Agentic RAG（改写、路由、hybrid、rerank、引用校验、降级） | 能用数据说话，而不是默认上多轮检索 |
 | **了解即可** | 多模态 RAG | 扫盲 |
 
 ---
@@ -1101,6 +1102,80 @@ asyncio.run(main())
 
 ---
 
+## 7.6 建议掌握：Agentic RAG
+
+单次 `retrieve → ask` 解决不了「问法与文档用词不一致」「该查哪一个库」「检索为空仍硬答」。Agentic RAG 是在检索两侧加可观测步骤，不是再包一个角色扮演 Agent。
+
+### 为什么现在才加
+
+§2～§5 的 Hit@K 还没稳定时，多轮改写只会把同一次检索失败做贵。先有题集和失败分类，再决定哪一步值得自动化。
+
+### 步骤与停机
+
+```text
+问题
+  → rewrite（可选，保留原问题）
+  → route（选库 / 选是否检索）
+  → hybrid search（关键词 + 向量，融合方式沿用架构章）
+  → rerank（候选变少再做）
+  → 引用校验
+  → 通过则作答，否则降级
+```
+
+每步都要有停止条件：rewrite 最多 1 次；route 只能落到已注册的库；rerank 只看 Top-N；全程计入 `max_steps` 与 token 预算。
+
+### 最小形状
+
+```python
+def agentic_retrieve(question: str, libraries: dict) -> dict:
+    rewritten = rewrite_query(question)  # 失败则退回原问题
+    target = route(rewritten, list(libraries))
+    if target is None:
+        return {"status": "no_route", "citations": []}
+    fused = hybrid_search(libraries[target], rewritten, top_k=8)
+    ranked = rerank(rewritten, fused)[:3]
+    citations = [c for c in ranked if citation_ok(c)]
+    if not citations:
+        return {"status": "empty", "citations": []}
+    return {"status": "ok", "library": target, "citations": citations}
+```
+
+`citation_ok` 至少检查：chunk 来自本次检索结果、文档 id 存在、引用片段能在 chunk 文本中找到。模型散文里的「根据文档」不算引用。
+
+### 失败降级
+
+| 状态 | 对用户做什么 | 不要做什么 |
+|------|----------------|------------|
+| `no_route` | 说明没有对应知识库 | 改去搜索公网并当成内部事实 |
+| `empty` | 拒答或请求补充关键词 | 用参数化知识补洞 |
+| 引用校验失败 | 丢掉该条，不足则拒答 | 保留无出处的句子 |
+| 预算用尽 | 返回已有引用与缺口 | 再开一轮改写 |
+
+### 评测维度
+
+检索账与生成账继续分开。Agentic 路径额外记录：
+
+| 维度 | 看什么 |
+|------|--------|
+| rewrite 收益 | 改写后 Hit@K 是否高于原问题；变差则默认关闭改写 |
+| 路由准确率 | 是否进入应查的库 |
+| 引用忠实 | 回答中的 citation id 是否都在本次 `citations` 内 |
+| 空检索行为 | 空结果是否拒答，而不是编造 |
+| 成本 | 平均检索次数、rerank 条数、步数 |
+
+题集里要有「不该检索」和「检索必空」两类，避免 Agent 学会逢问必查。可运行对照仍是 [Project 4](../projects/04-rag-kb.md)；把检索挂进工具环后再看 [Project 6](../projects/06-research-agent.md)。
+
+### 易错点
+
+| 错法 | 会发生什么 |
+|------|------------|
+| 改写结果覆盖原问题且不留痕 | 无法解释为什么查偏 |
+| 路由由模型自由起名 | 调用到不存在的库，或绕过 ACL |
+| rerank 分数直接当事实置信度 | 高分垃圾片段仍被引用 |
+| 空结果继续生成 | 评测生成分上涨，忠实度下降 |
+
+---
+
 ## 8. 练习指引
 
 按练习册动手，目录建议：`playground/10-rag/03-rag-practice/`。
@@ -1118,6 +1193,7 @@ asyncio.run(main())
 | A1 Chunk 对比 | §5 |
 | A2 生成约束 / 拒答 | §2.3、§3.3、§7 |
 | C1 真模型 | Fake → 真对照 |
+| A3 Agentic RAG | §7.6 |
 
 ---
 
@@ -1129,6 +1205,7 @@ asyncio.run(main())
 - [ ] 至少 5 道题的 Hit@K 统计；检索账与生成账分开
 - [ ] 能按失败模式清单排查（索引非空 → Top-K 文本 → 再调参/提示）
 - [ ] （建议）完成一组 chunk 或 K 的单变量实验记录
+- [ ] （建议）能画出 rewrite → route → hybrid → rerank → 引用校验，并说出空检索时如何拒答
 
 ### 模块 10 收官
 

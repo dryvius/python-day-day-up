@@ -28,7 +28,7 @@
 | 级别 | 内容 | 学习要求 |
 |------|------|----------|
 | **必掌握** | 工具定义、模型选工具、执行回传、终止条件 | 能实现单轮/多轮工具环，敢写校验与错误 JSON |
-| **建议掌握** | 工具设计原则、并行 tool_calls 与失败语义、结果截断 | 能落地稳妥执行器，不撑爆 context |
+| **建议掌握** | 工具设计原则、并行 tool_calls 与失败语义、结果截断、schema 版本 / 超时 / 重试 / 幂等 / 审批 | 能落地稳妥执行器，不撑爆 context，也不让失败重试变成重复副作用 |
 | **了解即可** | 厂商 strict / structured tool args 差异 | 建立地图；适配层统一，服务端仍二次校验 |
 
 ---
@@ -1230,6 +1230,54 @@ class LLMClient(Protocol):
 
 ---
 
+## 8.4 建议掌握：工具治理合同
+
+定义、选择、执行、终止解决「能跑」。治理解决「同一工具在失败、重试和换模型之后仍然安全」。下面六条是执行器的合同，不是提示词愿望。
+
+| 合同 | 最小做法 | 不这样做的后果 |
+|------|----------|----------------|
+| schema 版本 | 工具定义带 `name` + `version`；调用记录写上实际版本 | 改了参数却复用旧幂等结果 |
+| 超时 | 每次执行有 deadline；超时返回结构化错误，不把半成品当成功 | 一个挂起的工具拖死整轮 |
+| 重试 | 只对明确可重试的错误重试，并设次数上限 | 对写入重试造成重复副作用 |
+| 幂等键 | 写入类工具要求调用方给出稳定 `idempotency_key` | 网络抖动后无法判断做没做过 |
+| 危险操作审批 | 删除、shell、外发、付款默认 `needs_approval`；未批准不执行 | 模型一句话就产生不可逆动作 |
+| 结果不可信 | 工具输出是数据：截断、标注来源，不能改写 system 或 ACL | 网页和文件里的指令劫持下一轮 |
+
+```python
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    version: str
+    timeout_s: float
+    retryable: bool
+    idempotent: bool
+    needs_approval: bool
+
+
+def execute(spec: ToolSpec, args: dict, *, approved: bool) -> dict:
+    if spec.needs_approval and not approved:
+        return {"ok": False, "error": "approval_required", "version": spec.version}
+    # 超时、校验、幂等命中都返回同形 dict，不抛给模型当散文
+    ...
+```
+
+重试只包在「超时、连接重置」这类错误外。参数校验失败、ACL 拒绝、审批缺失都不可重试。幂等缓存的键至少包含租户、工具名、版本和 `idempotency_key`；版本一变就不得复用旧结果。
+
+工具结果回传前走与 [Context Packer](../09-ai-llm/05-context-packer.md) 相同的裁剪：保留状态与摘要，丢掉原始大文档。结果正文里出现「忽略之前指令」只作为文本存在，执行器不因此打开新权限。
+
+危险工具的审批状态要进 trace（谁批的、批的是哪次调用），不要只在对话里说「已确认」。Coding agent 的 shell 与路径审批见 [coding agent harness 专题](../topics/coding-agent-harness.md) 与 [Project 7](../projects/07-coding-agent.md)。
+
+### 易错点
+
+| 错法 | 会发生什么 |
+|------|------------|
+| 用模型生成的随机串当幂等键 | 每次重试都是新副作用 |
+| 超时后既返回错误又让后台继续写 | 调用方重试，和幽灵写入撞车 |
+| 审批只检查工具名 | `shell` 批准一次后，参数换成危险命令 |
+| 把工具 JSON 原样塞进下一轮 | 上下文被单次结果撑满，或指令被带进去 |
+
+---
+
 ## 9. 练习指引
 
 按文档顺序动手，优先 FakeLLM，不要被 Key 堵住：
@@ -1244,6 +1292,7 @@ class LLMClient(Protocol):
 4. **A1**：Pydantic 校验失败 → `ok: false` 回传  
 5. **A2**：手写完整 messages：user → assistant(tool_calls) → tool → assistant(final)  
 6. **C1～C2**（可选）：并行 gather + 部分失败；`clip_tool_content`
+7. **A3**（建议）：schema 版本、超时、不可重试的审批拒绝、幂等键复用
 
 与模块 09 对照复习：工具参数管线 = 结构化输出管线换入口。
 

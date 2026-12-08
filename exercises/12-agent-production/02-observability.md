@@ -808,6 +808,13 @@ print(agent.metrics.summary(), "C1 ok", out2["usage"])
 
 ---
 
+## 进阶：运行回放
+
+1. 用 `run_id` 和 `session_id` 描述一次失败：步骤、模型、工具版本、token、`error_class`。
+2. 规定成功低比例采样，失败、拒绝、超预算、人工审批全量保留。
+3. 审批恢复追加在原 run，不新建 `run_id`。
+4. 列出回放默认不保存的三类内容。
+
 ## 导航
 
 - 文档：[Observability](../../docs/12-agent-production/02-observability.md)

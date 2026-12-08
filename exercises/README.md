@@ -80,7 +80,7 @@
 - [LLM API 实战](./09-ai-llm/02-llm-api.md)
 - [Prompt Engineering](./09-ai-llm/03-prompt-engineering.md)
 - [Structured Output](./09-ai-llm/04-structured-output.md)
-- [Context Packer：优先级、预算与截断](./09-ai-llm/05-context-packer.md)
+- [Context Packer：上下文工程基础](./09-ai-llm/05-context-packer.md)
 
 ### 10-rag · Embedding 与 RAG
 

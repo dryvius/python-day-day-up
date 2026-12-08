@@ -28,6 +28,9 @@ jobs:
           - playground/projects/04-rag-kb
           - playground/projects/05-tool-agent
           - playground/projects/06-research-agent
+          - playground/projects/07-coding-agent
+          - playground/projects/08-skill-mcp
+          - playground/projects/09-browser-research-agent
 
     defaults:
       run:
@@ -62,4 +65,11 @@ jobs:
 
       - name: Run Research Agent evaluation
         if: matrix.project == 'playground/projects/06-research-agent'
+        run: python eval/run_eval.py
+
+      - name: Run advanced project evaluation
+        if: |
+          matrix.project == 'playground/projects/07-coding-agent' ||
+          matrix.project == 'playground/projects/08-skill-mcp' ||
+          matrix.project == 'playground/projects/09-browser-research-agent'
         run: python eval/run_eval.py

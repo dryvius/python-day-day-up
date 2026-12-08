@@ -626,6 +626,13 @@ print("C1 defensive path ok")
 
 ---
 
+## 进阶：coding / browser 边界
+
+1. 为读文件、写文件、shell、浏览器各写默认策略。shell 默认关闭。
+2. 设计三则测试：路径逃出工作区、危险命令、工具结果中的注入文本。三者都不得产生副作用。
+3. 列出必须停下来等人的浏览器动作：登录、发布、购买、删除。
+4. 说明为什么同意「跑测试」不能自动同意下一条 shell。
+
 ## 导航
 
 - 文档：[Agent Security](../../docs/12-agent-production/03-security.md)

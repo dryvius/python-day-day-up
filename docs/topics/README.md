@@ -21,12 +21,21 @@
 | [记忆工程进阶](./memory-engineering.md) | 摘要树 / 图谱 / 向量长期记忆 / OS 式记忆地图 | [11 · Memory](../11-agent-core/05-agent-memory.md) + playground Store | Store 污染单测已绿，仍不够用时 |
 | [Agent Harness 总览](./agent-harness.md) | Runtime 外壳 vs Eval harness，名词不打架 | [11 手写 Agent](../11-agent-core/02-handwritten-agent.md) · [12 Eval](../12-agent-production/01-evaluation.md) | 做 Project 5/6 或对接业界「harness」说法时 |
 | [MCP 决策地图](./mcp.md) | 工具发现/调用/transport、自研 Registry、授权与供应链 | [11 Tool Calling](../11-agent-core/01-tool-calling.md) · [12 Security](../12-agent-production/03-security.md) | 要接第三方 MCP server 或让工具跨客户端复用时 |
+| [上下文工程](./context-engineering.md) | 分层、压缩触发、状态快照、压缩回归 | [09 Context Packer](../09-ai-llm/05-context-packer.md) | 长任务把原文不断塞进窗口时 |
+| [Skill 工程](./skills-engineering.md) | Skill / Prompt / Tool / MCP 的边界与 `SKILL.md` | [11 Tool Calling](../11-agent-core/01-tool-calling.md) · [Project 8](../projects/08-skill-mcp.md) | 要把步骤说明做成可版本化、可验收的包时 |
+| [Agent 协议](./agent-protocols.md) | MCP、A2A、ACP 的定位；本地 registry 何时够用 | [MCP 决策地图](./mcp.md) · [11 Multi-Agent](../11-agent-core/06-multi-agent.md) | 开始比较跨进程协议，而不是再包一层函数时 |
+| [Coding Agent Harness](./coding-agent-harness.md) | 工作区、补丁、测试、shell 审批、会话压缩 | [Agent Harness 总览](./agent-harness.md) · [Project 7](../projects/07-coding-agent.md) | 任务是改仓库而不是通用对话时 |
+| [浏览器与 Computer Use](./browser-computer-use.md) | 公开网页、动作审计、失败恢复、人工确认 | [12 Security](../12-agent-production/03-security.md) · [Project 9](../projects/09-browser-research-agent.md) | 要碰页面或桌面，而不是只调 API 时 |
+| [Agent 前沿地图](./agent-frontiers.md) | 自进化、Agentic RL、具身、长运行、Infra；选修，不要求训练 | [12 Evaluation](../12-agent-production/01-evaluation.md) | 主线 11～12 已通过，想判断哪些名词先不学时 |
 
 ## 可跑示例
 
 - Memory Store：[`../../playground/11-agent-core/memory/`](../../playground/11-agent-core/memory/)
 - Eval harness：[`../../playground/12-agent-production/evaluation/`](../../playground/12-agent-production/evaluation/)
 - Tool Agent / MCP bridge：[`../../playground/projects/05-tool-agent/`](../../playground/projects/05-tool-agent/)
+- Coding harness：[Project 7](../../playground/projects/07-coding-agent/)
+- Skill 与 MCP：[Project 8](../../playground/projects/08-skill-mcp/)
+- 浏览器研究：[Project 9](../../playground/projects/09-browser-research-agent/)
 
 ## 建议读法
 
@@ -37,7 +46,7 @@
   → 有评测证明收益，再上进阶实现
 ```
 
-每篇专题保留：定位 → 你已有什么 → 进阶地图 → 决策/易错 → 工程清单 → 导航。
+已有专题仍按各自原有结构阅读。新增的六篇使用：定位 → 前置 → 为什么 → 怎么做 → 最小示例 → 易错 → 自检 → 导航。前沿地图没有主线必修。
 
 ## 导航
 

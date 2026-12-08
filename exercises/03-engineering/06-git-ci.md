@@ -112,7 +112,7 @@ class FakeLLM:
 - `permissions` 至少保持 `contents: read`；
 - 设置合理超时。
 
-**对照本课仓库**：阅读 [`.github/workflows/projects-ci.yml`](../../.github/workflows/projects-ci.yml)，用文字说明它如何用 `matrix.project` + `working-directory` 覆盖六个 `playground/projects/*`，以及 P4～P6 的条件评测步骤。不必把 matrix 抄进你的练习仓。
+**对照本课仓库**：阅读 [`.github/workflows/projects-ci.yml`](../../.github/workflows/projects-ci.yml)，用文字说明它如何用 `matrix.project` + `working-directory` 覆盖九个 `playground/projects/*`，以及 P4～P9 的条件评测步骤。不必把 matrix 抄进你的练习仓。
 
 **验收**：
 

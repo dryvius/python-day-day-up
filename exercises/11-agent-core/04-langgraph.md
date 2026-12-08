@@ -831,6 +831,12 @@ assert toolish["messages"][-1]["role"] == "assistant"
 
 ---
 
+## 进阶：恢复与子图
+
+1. 写出 interrupt 要持久化的字段，以及 resume 为什么必须沿用原来的 `run_id`。
+2. 给子图一个步数上限。耗尽时父图收到 `budget_exhausted`，子图不能修改父图的角色或预算。
+3. 举一个只用手写 loop、不必画图的任务，说明状态字段没有增加。
+
 ## 导航
 
 - 文档：[`docs/11-agent-core/04-langgraph.md`](../../docs/11-agent-core/04-langgraph.md)  

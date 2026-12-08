@@ -827,6 +827,12 @@ if __name__ == "__main__":
 
 ---
 
+## 进阶：平台注册表
+
+1. 画出 Tool registry、Skill registry、配置版本、运行时策略、审计回放、评测门禁的依赖方向。
+2. 说明 Skill 为什么不能自带执行器。
+3. 写一条发布规则：红队或危险工具断言失败时，该配置版本不能发布。
+
 ## 导航
 
 - 文档：[Agent 系统设计](../../docs/12-agent-production/04-system-design.md)

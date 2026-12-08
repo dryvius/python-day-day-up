@@ -842,3 +842,10 @@ def evaluate_e2e(
 调参：一次只拧一个旋钮；先查空索引，再谈 chunk_size。
 Fake 练流程；有真 embedding 后同一题集重跑再选型。
 ```
+
+## 进阶：Agentic RAG
+
+1. 画出 `rewrite → route → hybrid search → rerank → citation 校验`，并为每步写一条停止条件。
+2. 为 `no_route`、`empty`、引用校验失败、预算用尽各写一条降级行为。空结果不得生成无出处的答案。
+3. 题集至少增加：不该检索、检索必空、改写后 Hit@K 变差。说明变差时为什么默认关闭改写。
+4. 断言回答中的 citation id 全部来自本次检索结果。

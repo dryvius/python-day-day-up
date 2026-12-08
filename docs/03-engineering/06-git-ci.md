@@ -260,7 +260,7 @@ PR 必跑：纯逻辑 + FakeLLM + pytest
 
 ### 两种工作流：学习者单仓 vs 本课仓库矩阵
 
-教学上先掌握**单项目**门禁；本课仓库本身用 **matrix** 覆盖六个参考实现。不要把两者混成同一份 YAML。
+教学上先掌握**单项目**门禁；本课仓库本身用 **matrix** 覆盖九个参考实现。不要把两者混成同一份 YAML。
 
 #### A. 学习者自己的项目：`.github/workflows/ci.yml`
 
@@ -302,11 +302,11 @@ jobs:
         run: python -m pytest -q
 ```
 
-若你**自己**后续加了需要外网/真实密钥的集成测试，再在 `pyproject.toml` 注册 `live` 标记，并把 CI 改成 `python -m pytest -q -m "not live"`。**本课六个参考实现默认不使用 `live` 标记**——Fake 是默认路径，CI 直接跑全量 pytest，不要凭空假设仓库里已有 `-m "not live"`。
+若你**自己**后续加了需要外网/真实密钥的集成测试，再在 `pyproject.toml` 注册 `live` 标记，并把 CI 改成 `python -m pytest -q -m "not live"`。**本课九个参考实现默认不使用 `live` 标记**——Fake 是默认路径，CI 直接跑全量 pytest，不要凭空假设仓库里已有 `-m "not live"`。
 
 #### B. 本课仓库实况：`.github/workflows/projects-ci.yml`
 
-本仓库用 matrix 在六个 `playground/projects/*` 目录分别安装与测试（摘录）：
+本仓库用 matrix 在九个 `playground/projects/*` 目录分别安装与测试（摘录）：
 
 ```yaml
 name: Projects CI
@@ -339,6 +339,9 @@ jobs:
           - playground/projects/04-rag-kb
           - playground/projects/05-tool-agent
           - playground/projects/06-research-agent
+          - playground/projects/07-coding-agent
+          - playground/projects/08-skill-mcp
+          - playground/projects/09-browser-research-agent
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -355,14 +358,14 @@ jobs:
         env:
           APP_API_KEY: ci-development-key
         run: pytest
-      # P4～P6 另有条件步骤跑 scripts/eval/run_eval.py
+      # P4～P9 另有条件步骤跑评测脚本
 ```
 
 要点：
 
 - 每个项目是独立 working-directory，互不共享安装环境；
 - Fake 路径默认绿；真模型密钥不进入该门禁；
-- P4/P5/P6 在 pytest 之后额外跑评测脚本（见工作流条件步骤）；
+- P4～P9 在 pytest 之后额外跑评测脚本（见工作流条件步骤）；
 - 完整文件以仓库 [`.github/workflows/projects-ci.yml`](../../.github/workflows/projects-ci.yml) 为准。
 
 Fake 应通过依赖注入进入被测对象，不要在测试里根据“CI 环境”偷偷改变业务语义：

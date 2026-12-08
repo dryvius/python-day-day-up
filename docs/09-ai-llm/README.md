@@ -16,7 +16,7 @@ Agent 建立在 LLM 能力之上；先统一术语与心智模型，再进入 RA
 2. [LLM API 实战](./02-llm-api.md) · [练习](../../exercises/09-ai-llm/02-llm-api.md)
 3. [Prompt Engineering](./03-prompt-engineering.md) · [练习](../../exercises/09-ai-llm/03-prompt-engineering.md)
 4. [Structured Output](./04-structured-output.md) · [练习](../../exercises/09-ai-llm/04-structured-output.md)
-5. [Context Packer：优先级、预算与截断](./05-context-packer.md) · [练习](../../exercises/09-ai-llm/05-context-packer.md)
+5. [Context Packer：上下文工程基础](./05-context-packer.md) · [练习](../../exercises/09-ai-llm/05-context-packer.md)
 
 ## 建议学习方式
 
@@ -33,6 +33,7 @@ Agent 建立在 LLM 能力之上；先统一术语与心智模型，再进入 RA
 - [ ] 能写出可维护的 system/few-shot 模板
 - [ ] 能把模型输出可靠解析为 Pydantic 模型
 - [ ] 能按优先级和预算装配 system、历史、Memory、RAG 与工具结果
+- [ ] （建议）能说明压缩触发条件，以及如何用同一题集检查压缩后有没有退化
 
 ## 导航
 

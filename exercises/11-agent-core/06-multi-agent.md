@@ -780,6 +780,12 @@ assert run_tool("billing", "shell", {"cmd": "x"})["ok"] is False
 
 ---
 
+## 进阶：supervisor 与 A2A
+
+1. 为 supervisor 和两个 worker 写出输入、输出和停止条件。worker 不继承整段对话，也没有 supervisor 的工具菜单。
+2. 说明本机函数调用为什么还不是 A2A。给出一个跨服务、需要可审计任务状态时才使用 A2A 的例子。
+3. 把「角色口吻决定下一步」改成可测试的 schema 字段。
+
 ## 导航
 
 - 文档：[`docs/11-agent-core/06-multi-agent.md`](../../docs/11-agent-core/06-multi-agent.md)  

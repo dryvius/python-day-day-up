@@ -60,13 +60,16 @@ async def complete(
 | FastAPI StreamingResponse、SSE framing、心跳/错误/断连 | [`06-web-backend/04-streaming-sse.md`](./06-web-backend/04-streaming-sse.md) |
 | 会话/消息/job/日志/memory/vector 的保留、导出、软删、TTL、purge 与索引同步 | [`07-data-persistence/06-data-lifecycle.md`](./07-data-persistence/06-data-lifecycle.md) |
 | 上下文优先级、预算与截断契约 | [`09-ai-llm/05-context-packer.md`](./09-ai-llm/05-context-packer.md) |
+| 上下文分层、压缩触发与压缩回归的决策地图 | [`topics/context-engineering.md`](./topics/context-engineering.md) |
+| Skill、Prompt、Tool、MCP 的职责边界 | [`topics/skills-engineering.md`](./topics/skills-engineering.md) |
+| MCP、A2A、ACP 的定位对比 | [`topics/agent-protocols.md`](./topics/agent-protocols.md) |
 | Provider SSE delta / tool_calls 拼装 | [`09-ai-llm/02-llm-api.md`](./09-ai-llm/02-llm-api.md) |
 | 工具副作用分级、幂等键、重试回放与补偿 | [`11-agent-core/01-tool-calling.md`](./11-agent-core/01-tool-calling.md) |
 | MCP 发现/调用/transport、Registry 与供应链选型 | [`topics/mcp.md`](./topics/mcp.md) |
 
 ## 5. Agent 安全与观测硬约定
 
-模块 11～12 与 Project 5/6 默认遵守：
+模块 11～12 与 Project 5/6 默认遵守；Project 7～9 沿用同一套授权、脱敏和评测约定：
 
 - **工具执行前**调用 `authorize(role, tool, args)`（名称 + 参数级）；想调用 ≠ 允许执行；默认拒绝
 - **观测字段允许列表**：默认不记录完整 `messages` / system prompt / API Key；`args` / 结果用摘要与截断
@@ -89,11 +92,11 @@ async def complete(
 | 路径 | 用途 |
 |------|------|
 | `docs/` | 正文 |
-| `docs/topics/` | 非主线专题（记忆工程进阶、Harness 总览等） |
+| `docs/topics/` | 非主线专题（记忆、Harness、MCP、上下文、Skill、协议、编程代理、浏览器、前沿） |
 | `exercises/` | 练习与验收 |
 | `docs/projects/` | 阶段性项目 |
 | `playground/` | 实验与可跑示例 |
-| `playground/projects/` | Project 1～6 的完整参考实现（独立安装、测试） |
+| `playground/projects/` | Project 1～6 主线参考实现，Project 7～9 进阶参考实现 |
 
 可跑入口：
 
@@ -105,6 +108,9 @@ async def complete(
 - Project 4：`playground/projects/04-rag-kb/`
 - Project 5：`playground/projects/05-tool-agent/`
 - Project 6：`playground/projects/06-research-agent/`
+- Project 7：`playground/projects/07-coding-agent/`
+- Project 8：`playground/projects/08-skill-mcp/`
+- Project 9：`playground/projects/09-browser-research-agent/`
 
 ## 导航
 

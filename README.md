@@ -6,7 +6,7 @@
 [Python → Agent 学习路线分享](https://chatgpt.com/share/6acf680e-f448-83ea-8d57-fd52d62e6aac)
 整理与重组。
 
-当前进度：**模块 01～12 正文与练习已齐；Project 1～6 的实战说明与可运行参考实现均已齐。** 建议先按项目规格独立完成，再对照参考实现，并用 FakeLLM + pytest/CI 保证可测。
+当前进度：**模块 01～12 正文与练习已齐；Project 1～6 为主线实战，Project 7～9 为进阶实战，说明与可运行参考实现均已齐。** 建议先按主线项目规格独立完成，再对照参考实现；进阶项目放在深度路线。FakeLLM + pytest 保证可测。
 
 **环境约定：Python ≥ 3.11**（详见 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md)）。
 
@@ -19,11 +19,11 @@
 | `README.md`（本文件） | 总览：目标、用法、目录、学成标准 |
 | `docs/` | 学习正文（大模块 → 小章节） |
 | `docs/CONVENTIONS.md` | 版本、FakeLLM、刻意简化等全局约定 |
-| `docs/topics/` | 非主线专题（记忆工程、Agent Harness、MCP 决策地图） |
+| `docs/topics/` | 非主线专题（记忆、Harness、MCP、上下文、Skill、协议、编程代理、浏览器、前沿地图） |
 | `docs/projects/` | 阶段性实战项目说明 |
 | `exercises/` | 每章课后练习（与正文分离） |
-| `playground/` | 实验代码、可跑最小示例与六个项目参考实现 |
-| `playground/projects/` | Project 1～6 的独立可运行参考实现 |
+| `playground/` | 实验代码、可跑最小示例与项目参考实现 |
+| `playground/projects/` | Project 1～6 主线实现，以及 Project 7～9 进阶实现 |
 | `interview/` | 面试题与答题笔记（与正文/练习分离） |
 
 ---
@@ -211,7 +211,7 @@ Python → 工程化 → 异步 → 后端 → 数据库
   - [LLM API 实战](docs/09-ai-llm/02-llm-api.md) · [练习](exercises/09-ai-llm/02-llm-api.md)
   - [Prompt Engineering](docs/09-ai-llm/03-prompt-engineering.md) · [练习](exercises/09-ai-llm/03-prompt-engineering.md)
   - [Structured Output](docs/09-ai-llm/04-structured-output.md) · [练习](exercises/09-ai-llm/04-structured-output.md)
-  - [Context Packer：优先级、预算与截断](docs/09-ai-llm/05-context-packer.md) · [练习](exercises/09-ai-llm/05-context-packer.md)
+  - [Context Packer：上下文工程基础](docs/09-ai-llm/05-context-packer.md) · [练习](exercises/09-ai-llm/05-context-packer.md)
 
 ### 10-rag · Embedding 与 RAG
 
@@ -258,10 +258,13 @@ Python → 工程化 → 异步 → 后端 → 数据库
 4. [Project 4：RAG 知识库](docs/projects/04-rag-kb.md) · [运行参考实现](playground/projects/04-rag-kb/)
 5. [Project 5：Tool Agent](docs/projects/05-tool-agent.md) · [运行参考实现](playground/projects/05-tool-agent/)
 6. [Project 6：Research Agent](docs/projects/06-research-agent.md) · [运行参考实现](playground/projects/06-research-agent/)
+7. [Project 7：Coding Agent Harness](docs/projects/07-coding-agent.md) · [运行参考实现](playground/projects/07-coding-agent/)（进阶）
+8. [Project 8：Skill Pack + MCP](docs/projects/08-skill-mcp.md) · [运行参考实现](playground/projects/08-skill-mcp/)（进阶）
+9. [Project 9：Browser Research Agent](docs/projects/09-browser-research-agent.md) · [运行参考实现](playground/projects/09-browser-research-agent/)（进阶）
 
 项目导读：[`docs/projects/README.md`](docs/projects/README.md)
 
-六个参考实现均已落在 `playground/projects/`（独立安装与测试）。项目文档里的里程碑 / 验收 `[ ]` 是**学习者自检清单**，与仓库「规格 + 参考实现已齐」不是同一回事——参考实现存在也不代替学习者勾选。
+Project 1～6 的参考实现在 `playground/projects/`（独立安装与测试）。Project 7～9 同样独立，但是深度路线上的进阶练习。项目文档里的里程碑 / 验收 `[ ]` 是**学习者自检清单**，与仓库「规格 + 参考实现已齐」不是同一回事——参考实现存在也不代替学习者勾选。
 
 ---
 
@@ -283,12 +286,13 @@ Python → 工程化 → 异步 → 后端 → 数据库
 | RAG | 10 + Project 4 | 3.5～5 周 | MiniRAG + 题集评测 + 失败分析 |
 | Agent 核心 | 11 + Project 5 | 5～7 周 | tool-loop、终止条件、ACL 与最小 eval |
 | 生产化收官 | 12 + Project 6 | 4～6 周 | Fake 全链路、trace、评测、安全与设计评审 |
+| 进阶选修 | 专题 + Project 7～9 | 3～6 周 | 工作区边界、Skill/MCP 边界、公开网页审计；不要求训练模型 |
 
 路线预期：
 
 - **压缩路线**：已有编程基础、每天稳定接近 2 小时，只做必掌握 + 基础题 + 项目 M1/M2，约 **7～8 个月**
-- **标准路线**：每天 1～2 小时，完成主线练习与 6 个项目，约 **9～13 个月**
-- **深度路线**：补齐进阶/挑战、专题、完整部署与项目返工，约 **12～18 个月**
+- **标准路线**：每天 1～2 小时，完成主线练习与 Project 1～6，约 **9～13 个月**
+- **深度路线**：补齐进阶/挑战、专题、Project 7～9、完整部署与项目返工，约 **12～18 个月**
 
 每连续完成两个高负荷阶段，安排半周只复习、补测试和整理错题。是否进入下一阶段，以练习通过线和项目验收为准，不以“读完文档”为准。
 
@@ -337,7 +341,10 @@ Python → 工程化 → 异步 → 后端 → 数据库
 - [x] 深度补强：LLM 流式 SSE 解析与 `tool_calls` 拼装；Agent Evaluation 最小 harness（jsonl → 报表 → baseline）
 - [x] 文档加深：Observability 允许列表/成本；参数级工具 ACL；并行 tool 失败语义；Memory 三层；Multi-Agent 护栏；Hybrid RRF；AsyncSession 片段
 - [x] 记忆/Harness：主线加深 + `docs/topics/` 专题；可跑 `playground/11-agent-core/memory/` 与 `playground/12-agent-production/evaluation/`
-- [x] 六个项目在 `playground/projects/` 下的完整参考实现（独立 pyproject、pytest；P4～P6 含 eval）
+- [x] 六个主线项目在 `playground/projects/` 下的完整参考实现（独立 pyproject、pytest；P4～P6 含 eval）
+- [x] 现代 Agent 工程升级：上下文工程、Agentic RAG、工具治理、可恢复 loop、运行回放、coding/browser 安全与平台注册表
+- [x] 专题新增：上下文工程、Skill、协议、coding harness、浏览器、前沿地图（前沿内容保持选修）
+- [x] 进阶项目 Project 7～9：Coding Agent、Skill + MCP、Browser Research（FakeLLM、pytest、eval）
 
 ---
 

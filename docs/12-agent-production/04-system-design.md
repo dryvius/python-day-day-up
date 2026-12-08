@@ -1058,6 +1058,39 @@ asyncio.run(main())
 
 ---
 
+## 9.4 建议掌握：从一次运行到 Agent 平台
+
+单次 Agent 稳定之后，平台要管理的是**能力从哪来、按哪一版运行、出了问题能否复盘**。下面这些注册表是边界，不是又一个必须上的微服务。
+
+| 组件 | 管什么 | 不管什么 |
+|------|--------|----------|
+| Tool registry | 工具名、schema 版本、超时、是否幂等、默认拒绝 | 不在注册表外执行「临时工具」 |
+| Skill registry | 何时使用、步骤、验收标准、允许调用的工具 | 不绕过 Tool registry 直接产生副作用 |
+| 配置版本 | 提示、工具 schema、策略的版本号写进 run | 不让线上行为无法对应到一次发布 |
+| 运行时策略 | 预算、审批、采样、沙箱 | 不把策略只写在系统提示里 |
+| 审计与回放 | 谁在何时批准了哪次调用；`run_id` 可回放 | 不保存完整 prompt 和密钥 |
+| 评测门禁 | smoke / 回归 / 红队不过则不能发布该配置版本 | 不靠一次手工 Demo 代替门禁 |
+
+演进顺序：先有 Tool registry 和 run trace（Project 5），再把 Skill 和 MCP 放进同一 ACL（Project 8），然后才谈多租户和托管运行时。Skill、Tool、MCP 的职责见 [Skill 专题](../topics/skills-engineering.md)。
+
+```text
+配置版本
+  → Skill registry 选择步骤
+  → Tool registry / MCP 执行（策略与 ACL）
+  → 审计 + 回放
+  → 评测门禁决定能否发布下一版
+```
+
+### 易错点
+
+| 错法 | 会发生什么 |
+|------|------------|
+| Skill 自带一套执行器 | 审批和幂等被绕开 |
+| 配置无版本 | 回放无法解释「当时的工具长什么样」 |
+| 门禁只看答案对错 | 危险工具被调用过的版本仍能发布 |
+
+---
+
 ## 10. 练习指引
 
 按 [`exercises/12-agent-production/04-system-design.md`](../../exercises/12-agent-production/04-system-design.md) 完成：

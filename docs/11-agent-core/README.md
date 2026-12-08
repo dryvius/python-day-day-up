@@ -38,6 +38,7 @@
 - [ ] 能设计短/长期记忆策略
 - [ ] 能判断是否该上 Multi-Agent
 - [ ] 能说明 MCP 何时只是 Registry 的 transport adapter（见 [决策地图](../topics/mcp.md)）
+- [ ] （建议）能区分裸 loop、状态图、Agent SDK 和 coding harness，并说明何时不需要多 Agent 协议
 
 ## 导航
 

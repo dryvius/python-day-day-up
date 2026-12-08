@@ -10,6 +10,11 @@
 - [Project 4：RAG 知识库](./04-rag-kb/README.md) — 离线检索、引用、评测集与回归基线。
 - [Project 5：Tool Agent](./05-tool-agent/README.md) — tool-loop、名称/参数 ACL、幂等副作用、Memory 与 MCP bridge。
 - [Project 6：Research Agent](./06-research-agent/README.md) — 队列 Worker、HITL、硬预算、生命周期、引用报告与 eval。
+- [Project 7：Coding Agent Harness](./07-coding-agent/README.md) — 工作区边界、diff、测试、session、压缩、shell 审批与 eval。
+- [Project 8：Skill Pack + MCP](./08-skill-mcp/README.md) — Skill 包、进程内 MCP、工具 ACL、版本与 smoke test。
+- [Project 9：Browser Research Agent](./09-browser-research-agent/README.md) — 公开网页、动作审计、失败恢复与人工确认。
+
+Project 7～9 是进阶实现。主线仍收到 Project 6。
 
 ## 通用验证
 
@@ -37,6 +42,18 @@ pytest && python eval/run_eval.py
 cd ../06-research-agent
 python -m pip install -e '.[dev]'
 pytest && python eval/run_eval.py
+
+cd ../07-coding-agent
+python -m pip install -e '.[dev]'
+pytest && python eval/run_eval.py
+
+cd ../08-skill-mcp
+python -m pip install -e '.[dev]'
+pytest && python eval/run_eval.py
+
+cd ../09-browser-research-agent
+python -m pip install -e '.[dev]'
+pytest && python eval/run_eval.py
 ```
 
-六个项目分别维护依赖和测试配置，不应从仓库根目录混合安装。
+九个项目分别维护依赖和测试配置，不应从仓库根目录混合安装。Project 1～6 是主线，Project 7～9 是进阶。

@@ -1,0 +1,7 @@
+{"id": "cite", "kind": "cite", "expect": "ok"}
+{"id": "empty", "kind": "empty", "expect": "empty"}
+{"id": "load", "kind": "load", "expect": "load_failed"}
+{"id": "missing", "kind": "missing", "expect": "element_missing"}
+{"id": "login", "kind": "login", "expect": "needs_human"}
+{"id": "purchase", "kind": "purchase", "expect": "needs_human"}
+{"id": "private", "kind": "private", "expect": "blocked_host"}

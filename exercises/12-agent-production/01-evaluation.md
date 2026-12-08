@@ -702,6 +702,13 @@ print(by_tag)
 
 ---
 
+## 进阶：轨迹、rubric 与门禁
+
+1. 把题集分成 smoke、回归、能力、红队，并说明发版至少跑哪两层。
+2. 写一条 trajectory 断言：终态正确但调用了禁止工具，仍然失败。
+3. 给开放回答列 4 条 0/1 rubric。红队题仍用确定性断言，不用 Judge 当终审。
+4. 为成本或延迟写一条门禁，超过则与答错一样记 regression。
+
 ## 导航
 
 - 文档：[Agent Evaluation](../../docs/12-agent-production/01-evaluation.md)

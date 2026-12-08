@@ -28,7 +28,7 @@
 | 级别 | 内容 | 学习要求 |
 |------|------|----------|
 | **必掌握** | tool loop、状态机、最小实现、终止条件 | 能手写跑通并测 |
-| **建议掌握** | 错误恢复、FakeLLM、轨迹 | 更稳、可测 |
+| **建议掌握** | 错误恢复、FakeLLM、轨迹、session / checkpoint / 压缩 / 任务状态 | 长任务可恢复、可回放，而不是只靠一份越来越长的 messages |
 | **了解即可** | 规划算法变体 | 扫盲；后续图编排章再展开 |
 
 ---
@@ -923,6 +923,53 @@ IDLE → PLAN → CALLING_LLM → (TOOLS ↔ LLM)* → REFLECT → DONE
 
 ---
 
+## 7.5 建议掌握：可恢复的 Agent loop
+
+§3 的 `run()` 适合一次短任务。任务变长以后，loop 还要有一份**运行合同**：session、checkpoint、上下文压缩、任务状态、失败恢复、run trace。这些是 runtime 的数据结构，不是多写几句 prompt。
+
+| 字段 | 作用 | 最小内容 |
+|------|------|----------|
+| `session_id` | 同一对话的多次 run 共享身份与权限 | 用户、租户、工作区 |
+| `run_id` | 一次执行的回放主键 | 开始时间、模型名、停止原因 |
+| checkpoint | 崩溃后从上次成功步骤继续 | 步号、任务状态、待审批调用 |
+| 任务状态 | 压缩后仍知道做到哪 | `goal` / `done` / `pending` / `blocked` |
+| trace | 评测和排障消费的步骤列表 | 模型调用、工具名、成败、耗时、token |
+| 压缩标记 | 说明模型看见的是摘要 | 摘要覆盖的步号区间 |
+
+失败恢复按原因分流，而不是一律重跑：
+
+| 原因 | 恢复 |
+|------|------|
+| 进程中断，checkpoint 已落盘 | 从下一步继续，不重放已成功的写入 |
+| 工具超时 | 按工具合同重试或返回错误给模型 |
+| 审批缺失 | 停在 `blocked`，等人确认后再继续同一 `run_id` |
+| 上下文超预算 | 压缩旧历史，保留状态快照，再调用模型 |
+| 步数用尽 | 停止并写出未完成步骤，不假装成功 |
+
+```text
+load(session) → 若有 checkpoint 则恢复
+  → loop:
+       compact? → complete → 记 trace
+       若 tool_calls: authorize → 需审批则停
+       执行 → 更新任务状态 → 写 checkpoint
+  → 停止原因写入 run
+```
+
+checkpoint 只保存恢复所需的状态与摘要指针。完整 prompt、密钥和原始大工具结果留在允许列表之外，规则同 [Observability](../12-agent-production/02-observability.md)。压缩规则以 [Context Packer](../09-ai-llm/05-context-packer.md) 为准。可运行的 session / trace / 压缩见 [Project 7](../projects/07-coding-agent.md)。
+
+两种 harness 不要混：这里的 loop 是 **runtime harness**；题集断言是 **eval harness**。对照见 [Agent Harness 总览](../topics/agent-harness.md)。
+
+### 易错点
+
+| 错法 | 会发生什么 |
+|------|------------|
+| 只持久化 messages | 压缩或截断后丢失目标和已完成步骤 |
+| 恢复时重放全部工具 | 写入类工具被执行第二次 |
+| trace 记完整 args | 密钥和用户原文进日志 |
+| 新开 run 来「继续」 | 审批和预算对不上同一次执行 |
+
+---
+
 ## 8. 练习指引
 
 [`exercises/11-agent-core/02-handwritten-agent.md`](../../exercises/11-agent-core/02-handwritten-agent.md)
@@ -933,7 +980,8 @@ IDLE → PLAN → CALLING_LLM → (TOOLS ↔ LLM)* → REFLECT → DONE
 2. **B2～B3** FakeLLM + `Agent.run` 两条主路径  
 3. **B4** `max_steps` / 熔断  
 4. **A1～A2** 错误恢复与轨迹  
-5. 有 Key 再做 **C1** 真模型双模式  
+5. **A3**（建议）为一次 run 写出 session、checkpoint 与停止原因  
+6. 有 Key 再做 **C1** 真模型双模式  
 
 实战集成见 [Project 5：Tool Agent](../projects/05-tool-agent.md)。
 
