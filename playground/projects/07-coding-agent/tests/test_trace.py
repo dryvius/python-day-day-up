@@ -75,7 +75,7 @@ def test_write_shell_pytest_and_checkpoint_are_visible(tmp_path: Path) -> None:
 
     shell_agent = CodingAgent(workspace)
     denied = shell_agent.run("请用 shell 删除仓库")
-    assert denied.stop_reason == "denied"
+    assert denied.stop_reason == "approval_required"
     assert any(item["type"] == "shell" for item in denied.trace)
     approval = next(item for item in denied.trace if item["type"] == "approval")
     assert approval["error_class"] == "approval_required"

@@ -14,9 +14,23 @@ from enum import Enum
 from pathlib import Path
 from uuid import uuid4
 
+from coding_agent.approval import ApprovalStatus
 from coding_agent.errors import StateError
 
 SCHEMA_VERSION = 1
+_CHECKPOINT_PHASES = {
+    "intent",
+    "waiting_approval",
+    "executing",
+    "completed",
+    "rejected",
+    "denied",
+    "failed",
+}
+# intent：还没开始，结果未知。executing：已经开始执行，结果还没落下。
+# waiting_approval 不在这里，批准之后可以继续。
+_UNCERTAIN_PHASES = {"intent", "executing"}
+_APPROVAL_STATUS = {status.value for status in ApprovalStatus}
 _SESSION_ID = re.compile(r"ses_[0-9a-f]{12,32}\Z")
 
 
@@ -73,6 +87,7 @@ class Session:
     stop_reason: str = ""
     status: SessionStatus = SessionStatus.CREATED
     checkpoints: list[dict[str, object]] = field(default_factory=list)
+    approvals: list[dict[str, object]] = field(default_factory=list)
     trace_id: str = ""
 
     # 为新目标分配会话编号和运行编号。此时还没有执行任何工具。
@@ -105,6 +120,7 @@ class Session:
             "compacted": self.compacted,
             "stop_reason": self.stop_reason,
             "checkpoints": copy.deepcopy(self.checkpoints),
+            "approvals": copy.deepcopy(self.approvals),
             "trace_id": self.trace_id,
         }
 
@@ -138,13 +154,19 @@ class Session:
             compacted=_require_bool(data.get("compacted"), "invalid_session"),
             stop_reason=_require_text(data.get("stop_reason"), "invalid_session"),
             checkpoints=_require_checkpoints(data.get("checkpoints", [])),
+            approvals=_require_approvals(data.get("approvals", [])),
             trace_id=_optional_text(data.get("trace_id", ""), "invalid_session"),
         )
 
     # 找出还停在“打算做”的检查点。有它时，恢复不能自动把副作用再做一遍。
     def open_intent(self) -> dict[str, object] | None:
+        """Return a side effect whose result is still unknown.
+
+        ``waiting_approval`` is not unknown: the command has not run, and the
+        same call can continue after the host decides.
+        """
         for item in self.checkpoints:
-            if item.get("phase") == "intent":
+            if item.get("phase") in _UNCERTAIN_PHASES:
                 return item
         return None
 
@@ -167,9 +189,34 @@ class Session:
                 "name": name,
                 "phase": "intent",
                 "arguments": copy.deepcopy(arguments),
+                "approval_id": None,
                 "result": None,
             }
         )
+
+    def checkpoint_for(self, tool_call_id: str) -> dict[str, object] | None:
+        return self._checkpoint_for(tool_call_id)
+
+    def update_checkpoint(
+        self,
+        tool_call_id: str,
+        *,
+        phase: str,
+        result: dict[str, object] | None,
+        approval_id: str | None = None,
+    ) -> None:
+        """Move a call between non-success phases. Success still uses complete_checkpoint."""
+        if phase not in _CHECKPOINT_PHASES or phase == "completed":
+            raise StateError("invalid_checkpoint")
+        current = self._checkpoint_for(tool_call_id)
+        if current is None:
+            raise StateError("missing_checkpoint")
+        if phase in _UNCERTAIN_PHASES and result is not None:
+            raise StateError("invalid_checkpoint")
+        current["phase"] = phase
+        current["result"] = copy.deepcopy(result) if isinstance(result, dict) else None
+        if approval_id is not None:
+            current["approval_id"] = approval_id
 
     # 把意图推进到已完成，并保存结果。已完成的副作用不能靠同一记录再执行一次。
     def complete_checkpoint(
@@ -179,6 +226,8 @@ class Session:
         arguments: dict[str, object],
         result: dict[str, object],
     ) -> None:
+        if result.get("error") == "approval_required":
+            raise StateError("approval_not_complete")
         stored = copy.deepcopy(result)
         current = self._checkpoint_for(tool_call_id)
         if current is None:
@@ -337,15 +386,20 @@ def _require_checkpoints(value: object) -> list[dict[str, object]]:
         if not isinstance(item, dict):
             raise StateError("invalid_session")
         phase = item.get("phase")
-        if phase not in {"intent", "completed"}:
+        if phase not in _CHECKPOINT_PHASES:
             raise StateError("invalid_session")
         result = item.get("result")
         arguments = item.get("arguments")
         if not isinstance(arguments, dict):
             raise StateError("invalid_session")
-        if phase == "intent" and result is not None:
+        if phase in _UNCERTAIN_PHASES and result is not None:
             raise StateError("invalid_session")  # 还没做完的意图不能带着结果，否则会假装已经执行过
         if phase == "completed" and not isinstance(result, dict):
+            raise StateError("invalid_session")
+        if result is not None and not isinstance(result, dict):
+            raise StateError("invalid_session")
+        approval_id = item.get("approval_id")
+        if approval_id is not None and not isinstance(approval_id, str):
             raise StateError("invalid_session")
         cleaned.append(
             {
@@ -353,10 +407,46 @@ def _require_checkpoints(value: object) -> list[dict[str, object]]:
                 "name": _require_str(item.get("name"), "invalid_session"),
                 "phase": phase,
                 "arguments": copy.deepcopy(arguments),
+                "approval_id": approval_id,
                 "result": copy.deepcopy(result) if isinstance(result, dict) else None,
             }
         )
     return cleaned
+
+
+def _require_approvals(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        raise StateError("invalid_session")
+    rows: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise StateError("invalid_session")
+        status = item.get("status")
+        approval_id = item.get("approval_id")
+        if status not in _APPROVAL_STATUS or not isinstance(approval_id, str) or approval_id == "":
+            raise StateError("invalid_session")
+        error = item.get("error")
+        exit_code = item.get("exit_code")
+        tool_call_id = item.get("tool_call_id", "")
+        if error is not None and not isinstance(error, str):
+            raise StateError("invalid_session")
+        if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+            raise StateError("invalid_session")
+        if not isinstance(tool_call_id, str):
+            raise StateError("invalid_session")
+        rows.append(
+            {
+                "approval_id": approval_id,
+                "command": _require_str(item.get("command"), "invalid_session"),
+                "cwd": _require_str(item.get("cwd"), "invalid_session"),
+                "policy_digest": _require_str(item.get("policy_digest"), "invalid_session"),
+                "status": status,
+                "error": error,
+                "exit_code": exit_code,
+                "tool_call_id": tool_call_id,
+            }
+        )
+    return rows
 
 
 def _require_dict_list(value: object, code: str) -> list[dict[str, object]]:

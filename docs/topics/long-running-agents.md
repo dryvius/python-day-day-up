@@ -45,8 +45,8 @@
 ## 怎么做
 
 1. 只有设置了会话存储时才写检查点。没有存储的单次运行仍是原来的短循环。
-2. `write_file` 和 `shell` 在真正执行前调用 `begin_intent` 并保存。执行结束后再 `complete_checkpoint`。
-3. 新进程加载会话。若存在阶段为 `intent`、还没有结果的记录，停止原因为 `resume_needs_review`，状态为暂停。
+2. `write_file` 和 `shell` 在真正执行前调用 `begin_intent` 并保存。还在等人批准时，阶段是 `waiting_approval`，进程没有启动。真正执行前先写成 `executing`。结果落下后才是 `completed`。
+3. 新进程加载会话。阶段是 `intent` 或 `executing` 时，停止原因是 `resume_needs_review`，状态为暂停。`waiting_approval` 可以带着原来的 `tool_call_id` 继续，不会被当成已经执行。
 4. 已完成的 `tool_call_id` 直接使用保存的结果，不调用工具，也不把同一步再记一次完成。
 5. `pause()` 和 `cancel()` 在步与步之间生效。取消后的会话不能靠原来的目标继续，除非明确开始新任务。
 6. 同一条 shell 批准执行过后不能再跑。这和检查点是两道门：批准防止同一条命令复用，检查点防止同一次调用在崩溃后重做。
@@ -61,12 +61,14 @@ pytest 子进程只是本机上的受控执行，不是沙箱。超时和工作�
 def decide_resume(checkpoint: dict[str, object]) -> str:
     if checkpoint.get("phase") == "completed":
         return "replay"
-    if checkpoint.get("phase") == "intent":
+    if checkpoint.get("phase") == "waiting_approval":
+        return "continue_approval"
+    if checkpoint.get("phase") in {"intent", "executing"}:
         return "resume_needs_review"
     return "run"
 ```
 
-`replay` 交回保存的结果。`resume_needs_review` 不调用模型，也不再执行那条命令。
+`replay` 交回保存的结果。`continue_approval` 还要重新核对批准，进程此前没有启动。`resume_needs_review` 不调用模型，也不再执行那条命令：`executing` 表示进程可能已经开始，结果却没落盘，自动重跑可能执行第二次。
 
 ## 易错点
 

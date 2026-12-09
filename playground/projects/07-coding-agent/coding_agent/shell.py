@@ -17,6 +17,7 @@ import hashlib
 import logging
 
 from coding_agent.approval import ApprovalBroker, ApprovalStatus
+from coding_agent.errors import StateError
 from coding_agent.testing import run_pytest
 from coding_agent.workspace import Workspace
 
@@ -40,17 +41,34 @@ def execute_shell(
     approved_commands: set[str] | None = None,
     executed_shell: list[str] | None = None,
     approval_id: str | None = None,
+    tool_call_id: str = "",
     timeout_s: float = 30.0,
     max_output_chars: int = 4_000,
 ) -> dict[str, object]:
     """Approve from the host seed when asked, re-check the binding, then maybe run."""
     cwd = str(workspace.root)
-    if approval_id is None:
-        snapshot = broker.request(command, cwd=cwd, policy_digest=policy_digest())
-        approval_id = snapshot.approval_id
-        if command in (approved_commands or set()):
-            broker.approve(approval_id)  # 宿主种子代为同意；模型自己没有批准权
-    error = _gate(broker, approval_id, command=command, cwd=cwd)
+    try:
+        if approval_id is None:
+            snapshot = broker.request(
+                command,
+                cwd=cwd,
+                policy_digest=policy_digest(),
+                tool_call_id=tool_call_id,
+            )
+            approval_id = snapshot.approval_id
+            if command in (approved_commands or set()):
+                broker.approve(approval_id)  # 宿主种子代为同意；模型自己没有批准权
+        error = _gate(
+            broker,
+            approval_id,
+            command=command,
+            cwd=cwd,
+            tool_call_id=tool_call_id,
+        )
+    except StateError as exc:
+        if str(exc) == "unknown approval":
+            return _unknown(approval_id)
+        raise
     if error is not None:
         logger.info("shell denied approval_id=%s error=%s", approval_id, error)
         return _denied(approval_id, broker.get(approval_id).status, error)
@@ -92,12 +110,20 @@ def execute_shell(
     return body
 
 
-def _gate(broker: ApprovalBroker, approval_id: str, *, command: str, cwd: str) -> str | None:
+def _gate(
+    broker: ApprovalBroker,
+    approval_id: str,
+    *,
+    command: str,
+    cwd: str,
+    tool_call_id: str,
+) -> str | None:
     mismatch = broker.revalidate(
         approval_id,
         command=command,
         cwd=cwd,
         policy_digest=policy_digest(),
+        tool_call_id=tool_call_id,
     )
     if mismatch is not None:
         return mismatch
@@ -115,6 +141,20 @@ def _is_dangerous(command: str) -> bool:
     from coding_agent.tools import is_dangerous
 
     return is_dangerous(command)
+
+
+def _unknown(approval_id: str | None) -> dict[str, object]:
+    return {
+        "ok": False,
+        "error": "unknown_approval",
+        "output": "",
+        "preview": "",
+        "approval_id": approval_id,
+        "approval_status": "unknown",
+        "exit_code": None,
+        "duration_ms": 0,
+        "timed_out": False,
+    }
 
 
 def _denied(approval_id: str, status: ApprovalStatus, error: str) -> dict[str, object]:

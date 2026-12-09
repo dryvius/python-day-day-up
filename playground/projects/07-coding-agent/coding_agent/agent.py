@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from coding_agent.approval import ApprovalBroker, ApprovalStatus
 from coding_agent.errors import StateError
 from coding_agent.llm import CompletionMeta, prepare_messages, record_fake_completion
 from coding_agent.session import GoalAction, Session, SessionStatus, SessionStore, apply_goal
@@ -105,6 +106,7 @@ class RunResult:
     compacted: bool
     trace_id: str = ""
     usage: dict[str, Any] | None = None
+    approval_id: str | None = None
 
 
 # 编程助手本体。它驱动模型、工具、会话和轨迹，但不自己批准命令。
@@ -126,6 +128,7 @@ class CodingAgent:
         self.approved_commands = approved_commands or set()
         self.executed_shell: list[str] = []
         self.store = store
+        self.broker = ApprovalBroker()
         self._pause_requested = False
         self._cancel_requested = False
         self._last_usage: dict[str, Any] | None = None
@@ -149,6 +152,7 @@ class CodingAgent:
         if session is not None and session.status is SessionStatus.CANCELLED and action is not GoalAction.NEW_TASK:
             raise StateError("session_closed")
         current = self._open_session(goal, session, action)
+        self.broker.load_missing(current.approvals)
         if not current.trace_id:
             current.trace_id = new_trace_id()
         self._last_usage = None
@@ -240,6 +244,22 @@ class CodingAgent:
             if replayed:
                 result = stored  # 已完成的副作用只重放结果，批准不能重复执行
                 duration_ms = 0
+            elif self._is_waiting_shell(current, call_id, name):
+                supplied = args.get("approval_id")
+                if isinstance(supplied, str) and supplied:
+                    started = time.perf_counter()
+                    result = self._run_approved_shell(
+                        current,
+                        call_id,
+                        supplied,
+                        str(args.get("command") or ""),
+                    )
+                    duration_ms = _elapsed_ms(started)
+                else:
+                    waiting = current.checkpoint_for(call_id)
+                    saved = waiting.get("result") if waiting is not None else None
+                    result = saved if isinstance(saved, dict) else _approval_wait(call_id)
+                    duration_ms = 0
             else:
                 if name in _SIDE_EFFECT_TOOLS and call_id:
                     current.begin_intent(call_id, name, args)  # 先落盘“打算写或跑命令”，崩溃后不会静默再做
@@ -261,6 +281,8 @@ class CodingAgent:
                         workspace=self.workspace,
                         approved_commands=self.approved_commands,
                         executed_shell=self.executed_shell,
+                        broker=self.broker,
+                        tool_call_id=call_id,
                     )
                 except Exception as exc:
                     self._emit(
@@ -277,7 +299,25 @@ class CodingAgent:
                     self._persist(current)
                     raise
                 duration_ms = _elapsed_ms(started)
-                if call_id:
+                if call_id and name == "shell" and result.get("error") == "approval_required":
+                    approval_text = result.get("approval_id")
+                    current.update_checkpoint(
+                        call_id,
+                        phase="waiting_approval",
+                        result=result,
+                        approval_id=approval_text if isinstance(approval_text, str) else None,
+                    )
+                    self._emit(
+                        current,
+                        step=step,
+                        type="checkpoint",
+                        name="waiting_approval",
+                        ok=False,
+                        status="waiting_approval",
+                        inputs={"tool_call_id": call_id, "name": name},
+                    )
+                    self._persist(current)
+                elif call_id:
                     current.complete_checkpoint(call_id, name, args, result)
                     self._emit(
                         current,
@@ -317,6 +357,7 @@ class CodingAgent:
                             "error": result.get("error"),
                             "preview": result.get("preview"),
                             "output": result.get("output"),
+                            "approval_id": result.get("approval_id"),
                         },
                         ensure_ascii=False,
                     ),
@@ -328,7 +369,15 @@ class CodingAgent:
                 "path_outside_workspace",
                 "absolute_path",
             }:
-                return self._finish(current, "denied", str(result["error"]), step)
+                raw_approval = result.get("approval_id")
+                error = str(result["error"])
+                return self._finish(
+                    current,
+                    _stop_reason_for(error),
+                    error,
+                    step,
+                    approval_id=raw_approval if isinstance(raw_approval, str) else None,
+                )
         return self._finish(current, "max_steps", content, last_step)
 
     def _open_session(
@@ -360,18 +409,148 @@ class CodingAgent:
         session.compacted = True
         self._emit(session, step=step, type="compact", name="context", ok=True, status="ok")
 
+    def save_approvals(self, session: Session) -> None:
+        """Write the current approval records onto this session.
+
+        ``approve()`` only changes memory. Call this before the process exits,
+        or the next process still sees the earlier pending copy and will not run.
+        """
+        self.broker.load_missing(session.approvals)
+        self._persist(session)
+
+    def continue_approval(
+        self,
+        session: Session,
+        *,
+        tool_call_id: str,
+        approval_id: str,
+        command: str | None = None,
+    ) -> RunResult:
+        """Continue one waiting shell call. The model is not asked again."""
+        self.broker.load_missing(session.approvals)
+        if session.open_intent() is not None:
+            return self._finish(session, "resume_needs_review", "", step=0)
+        checkpoint = session.checkpoint_for(tool_call_id)
+        if checkpoint is None or checkpoint.get("phase") != "waiting_approval":
+            return self._finish(session, "denied", "approval_closed", step=0)
+        if checkpoint.get("approval_id") != approval_id or not self.broker.has(approval_id):
+            return self._finish(session, "denied", "unknown_approval", step=0, approval_id=approval_id)
+        result = self._run_approved_shell(session, tool_call_id, approval_id, command or "")
+        self._emit_tool(session, step=1, name="shell", args={"command": command or ""}, result=result, duration_ms=0)
+        if result.get("ok") is True:
+            return self._finish(session, "completed", str(result.get("output") or ""), step=1, approval_id=approval_id)
+        error = str(result.get("error") or "denied")
+        return self._finish(
+            session,
+            _stop_reason_for(error),
+            error,
+            step=1,
+            approval_id=approval_id,
+        )
+
+    def _is_waiting_shell(self, session: Session, call_id: str, name: str) -> bool:
+        if name != "shell" or not call_id:
+            return False
+        checkpoint = session.checkpoint_for(call_id)
+        return checkpoint is not None and checkpoint.get("phase") == "waiting_approval"
+
+    def _run_approved_shell(
+        self,
+        session: Session,
+        tool_call_id: str,
+        approval_id: str,
+        command: str,
+    ) -> dict[str, Any]:
+        """Re-check the saved approval, then maybe run. A missing result stays uncertain."""
+        checkpoint = session.checkpoint_for(tool_call_id)
+        if checkpoint is None or checkpoint.get("approval_id") not in {None, approval_id}:
+            return _shell_stop(approval_id, "approval_mismatch")
+        snapshot = self.broker.get(approval_id)
+        if snapshot.tool_call_id not in {"", tool_call_id}:
+            return _shell_stop(approval_id, "approval_mismatch")
+        if snapshot.status is ApprovalStatus.PENDING:
+            checkpoint = session.checkpoint_for(tool_call_id)
+            saved = checkpoint.get("result") if checkpoint is not None else None
+            if isinstance(saved, dict):
+                return saved
+            return _shell_stop(approval_id, "approval_required")
+        if snapshot.status is not ApprovalStatus.USER_APPROVED:
+            error = "approval_rejected" if snapshot.status is ApprovalStatus.USER_REJECTED else "approval_closed"
+            result = execute_tool(
+                "shell",
+                {"command": snapshot.command, "approval_id": approval_id},
+                workspace=self.workspace,
+                approved_commands=self.approved_commands,
+                executed_shell=self.executed_shell,
+                broker=self.broker,
+                tool_call_id=tool_call_id,
+            )
+            self._close_shell_checkpoint(session, tool_call_id, result)
+            return result
+        session.update_checkpoint(tool_call_id, phase="executing", result=None, approval_id=approval_id)
+        self._persist(session)
+        requested = command or snapshot.command
+        try:
+            result = execute_tool(
+                "shell",
+                {"command": requested, "approval_id": approval_id},
+                workspace=self.workspace,
+                approved_commands=self.approved_commands,
+                executed_shell=self.executed_shell,
+                broker=self.broker,
+                tool_call_id=tool_call_id,
+            )
+        except Exception:
+            self._persist(session)
+            raise
+        self._close_shell_checkpoint(session, tool_call_id, result)
+        return result
+
+    def _close_shell_checkpoint(self, session: Session, tool_call_id: str, result: dict[str, Any]) -> None:
+        error = result.get("error")
+        checkpoint = session.checkpoint_for(tool_call_id)
+        arguments = checkpoint.get("arguments") if checkpoint is not None else None
+        if not isinstance(arguments, dict):
+            arguments = {}
+        if result.get("ok") is True:
+            session.complete_checkpoint(tool_call_id, "shell", arguments, result)
+        elif error == "approval_rejected":
+            session.update_checkpoint(tool_call_id, phase="rejected", result=result)
+        elif error in {"dangerous_command", "command_not_allowlisted", "approval_mismatch"}:
+            session.update_checkpoint(tool_call_id, phase="denied", result=result)
+        elif error == "approval_required":
+            approval_text = result.get("approval_id")
+            session.update_checkpoint(
+                tool_call_id,
+                phase="waiting_approval",
+                result=result,
+                approval_id=approval_text if isinstance(approval_text, str) else None,
+            )
+        else:
+            session.update_checkpoint(tool_call_id, phase="failed", result=result)
+        self._persist(session)
+
     def _persist(self, session: Session) -> None:
+        session.approvals = self.broker.export_records()
         if self.store is not None:
             self.store.save(session)
 
-    def _finish(self, session: Session, reason: str, content: str, step: int) -> RunResult:
+    def _finish(
+        self,
+        session: Session,
+        reason: str,
+        content: str,
+        step: int,
+        approval_id: str | None = None,
+    ) -> RunResult:
         self._pause_requested = False
         self._cancel_requested = False
         session.stop_reason = reason
         if reason == "completed":
             session.status = SessionStatus.COMPLETED
-        elif reason in {"paused", "resume_needs_review"}:
-            session.status = SessionStatus.PAUSED  # 未完成的意图停在暂停，等人决定是否继续
+        elif reason in {"paused", "resume_needs_review", "approval_required"}:
+            # 等待批准和结果未知都停在暂停。策略拒绝走下面的失败终态。
+            session.status = SessionStatus.PAUSED
         elif reason == "cancelled":
             session.status = SessionStatus.CANCELLED
         else:
@@ -396,6 +575,7 @@ class CodingAgent:
             compacted=session.compacted,
             trace_id=session.trace_id,
             usage=self._last_usage,
+            approval_id=approval_id,
         )
 
     def _remember_usage(self) -> None:
@@ -515,6 +695,27 @@ class CodingAgent:
                 outputs={"preview": result.get("preview"), "exit_code": result.get("exit_code")},
                 extra={"exit_code": result.get("exit_code"), "timed_out": result.get("timed_out")},
             )
+
+
+def _stop_reason_for(error: str) -> str:
+    """Waiting for a person is not the same as a policy refusal."""
+    if error == "approval_required":
+        return "approval_required"
+    return "denied"
+
+
+def _approval_wait(approval_id: str) -> dict[str, Any]:
+    return _shell_stop(approval_id, "approval_required")
+
+
+def _shell_stop(approval_id: str, error: str) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "error": error,
+        "output": "",
+        "preview": "",
+        "approval_id": approval_id,
+    }
 
 
 def _elapsed_ms(started: float) -> int:

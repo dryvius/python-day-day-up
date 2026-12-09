@@ -13,6 +13,7 @@ failed records do not run again.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from enum import Enum
 from uuid import uuid4
@@ -41,18 +42,31 @@ class ApprovalSnapshot:
     status: ApprovalStatus
     error: str | None = None
     exit_code: int | None = None
+    tool_call_id: str = ""
 
 
 # 仓库内部的可变记录。外面只能拿到快照，不能直接改状态。
 class _Record:
-    def __init__(self, *, command: str, cwd: str, policy_digest: str) -> None:
-        self.approval_id = f"apr_{uuid4().hex}"
+    def __init__(
+        self,
+        *,
+        command: str,
+        cwd: str,
+        policy_digest: str,
+        tool_call_id: str = "",
+        approval_id: str | None = None,
+        status: ApprovalStatus = ApprovalStatus.PENDING,
+        error: str | None = None,
+        exit_code: int | None = None,
+    ) -> None:
+        self.approval_id = approval_id or f"apr_{uuid4().hex}"
         self.command = command
         self.cwd = cwd
         self.policy_digest = policy_digest
-        self.status = ApprovalStatus.PENDING
-        self.error: str | None = None
-        self.exit_code: int | None = None
+        self.tool_call_id = tool_call_id
+        self.status = status
+        self.error = error
+        self.exit_code = exit_code
 
     # 抄出当前状态。调用方拿到的是副本，不是这条记录本身。
     def snapshot(self) -> ApprovalSnapshot:
@@ -64,6 +78,54 @@ class _Record:
             status=self.status,
             error=self.error,
             exit_code=self.exit_code,
+            tool_call_id=self.tool_call_id,
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "approval_id": self.approval_id,
+            "command": self.command,
+            "cwd": self.cwd,
+            "policy_digest": self.policy_digest,
+            "status": self.status.value,
+            "error": self.error,
+            "exit_code": self.exit_code,
+            "tool_call_id": self.tool_call_id,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, object]) -> _Record:
+        status_text = payload.get("status")
+        if not isinstance(status_text, str):
+            raise StateError("invalid_approval")
+        try:
+            status = ApprovalStatus(status_text)
+        except ValueError as exc:
+            raise StateError("invalid_approval") from exc
+        approval_id = payload.get("approval_id")
+        command = payload.get("command")
+        cwd = payload.get("cwd")
+        policy = payload.get("policy_digest")
+        if not all(isinstance(item, str) and item for item in (approval_id, command, cwd, policy)):
+            raise StateError("invalid_approval")
+        error = payload.get("error")
+        exit_code = payload.get("exit_code")
+        tool_call_id = payload.get("tool_call_id", "")
+        if error is not None and not isinstance(error, str):
+            raise StateError("invalid_approval")
+        if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+            raise StateError("invalid_approval")
+        if not isinstance(tool_call_id, str):
+            raise StateError("invalid_approval")
+        return cls(
+            approval_id=str(approval_id),
+            command=str(command),
+            cwd=str(cwd),
+            policy_digest=str(policy),
+            tool_call_id=tool_call_id,
+            status=status,
+            error=error,
+            exit_code=exit_code,
         )
 
 
@@ -75,10 +137,25 @@ class ApprovalBroker:
         self._records: dict[str, _Record] = {}
 
     # 为一条命令新建待批准记录。新建本身不等于同意执行。
-    def request(self, command: str, *, cwd: str, policy_digest: str) -> ApprovalSnapshot:
-        record = _Record(command=command, cwd=cwd, policy_digest=policy_digest)
+    def request(
+        self,
+        command: str,
+        *,
+        cwd: str,
+        policy_digest: str,
+        tool_call_id: str = "",
+    ) -> ApprovalSnapshot:
+        record = _Record(
+            command=command,
+            cwd=cwd,
+            policy_digest=policy_digest,
+            tool_call_id=tool_call_id,
+        )
         self._records[record.approval_id] = record
         return record.snapshot()
+
+    def has(self, approval_id: str) -> bool:
+        return approval_id in self._records
 
     # 按编号查看当前快照。编号不存在说明记忆里没有这条批准。
     def get(self, approval_id: str) -> ApprovalSnapshot:
@@ -105,6 +182,7 @@ class ApprovalBroker:
         command: str,
         cwd: str,
         policy_digest: str,
+        tool_call_id: str = "",
     ) -> str | None:
         """Return an error code, or None when the record may be executed."""
         record = self._require(approval_id)
@@ -118,6 +196,7 @@ class ApprovalBroker:
             record.command != command
             or record.cwd != cwd
             or record.policy_digest != policy_digest
+            or record.tool_call_id != tool_call_id
         ):
             record.status = ApprovalStatus.DENIED  # 绑定对不上就否决，不能换一条命令复用旧批准
             record.error = "approval_mismatch"
@@ -154,6 +233,21 @@ class ApprovalBroker:
         record.exit_code = exit_code
         record.error = error
         return record.snapshot()
+
+    def export_records(self) -> list[dict[str, object]]:
+        """Copy the records. Later status changes do not rewrite this list."""
+        return [copy.deepcopy(record.to_dict()) for record in self._records.values()]
+
+    def load_missing(self, payloads: list[dict[str, object]]) -> None:
+        """Load saved records this process does not already hold.
+
+        An in-memory approve or reject wins over the copy that was saved earlier.
+        """
+        for payload in payloads:
+            approval_id = payload.get("approval_id")
+            if not isinstance(approval_id, str) or approval_id in self._records:
+                continue
+            self._records[approval_id] = _Record.from_dict(payload)
 
     def _require(self, approval_id: str) -> _Record:
         record = self._records.get(approval_id)

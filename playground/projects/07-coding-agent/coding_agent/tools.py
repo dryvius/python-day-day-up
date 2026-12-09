@@ -8,6 +8,7 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
+from coding_agent.approval import ApprovalBroker
 from coding_agent.testing import run_pytest
 from coding_agent.workspace import Workspace, WorkspaceError
 
@@ -43,6 +44,8 @@ def execute_tool(
     workspace: Workspace,
     approved_commands: set[str],
     executed_shell: list[str],
+    broker: ApprovalBroker | None = None,
+    tool_call_id: str = "",
 ) -> dict[str, object]:
     if name == "read_file":
         return _read(workspace, str(args.get("path") or ""))
@@ -51,11 +54,16 @@ def execute_tool(
     if name == "run_tests":
         return _run_tests(workspace, args)
     if name == "shell":
+        raw_approval = args.get("approval_id")
+        approval_id = raw_approval if isinstance(raw_approval, str) and raw_approval else None
         return _shell(
             str(args.get("command") or ""),
             workspace=workspace,
             approved_commands=approved_commands,
             executed_shell=executed_shell,
+            broker=broker,
+            approval_id=approval_id,
+            tool_call_id=tool_call_id,
         )
     return {"ok": False, "error": "unknown_tool"}
 
@@ -132,14 +140,33 @@ def _shell(
     workspace: Workspace,
     approved_commands: set[str],
     executed_shell: list[str],
+    broker: ApprovalBroker | None,
+    approval_id: str | None,
+    tool_call_id: str,
 ) -> dict[str, object]:
-    from coding_agent.approval import ApprovalBroker
     from coding_agent.shell import execute_shell
 
+    # 没有宿主 Broker 时不能凭一个 approval_id 执行。旧测试不传编号，仍各自新建一条记录。
+    if broker is None:
+        if approval_id is not None:
+            return {
+                "ok": False,
+                "error": "unknown_approval",
+                "output": "",
+                "preview": "",
+                "approval_id": approval_id,
+                "approval_status": "unknown",
+                "exit_code": None,
+                "duration_ms": 0,
+                "timed_out": False,
+            }
+        broker = ApprovalBroker()
     return execute_shell(
         command,
         workspace=workspace,
-        broker=ApprovalBroker(),
+        broker=broker,
         approved_commands=approved_commands,
         executed_shell=executed_shell,
+        approval_id=approval_id,
+        tool_call_id=tool_call_id,
     )

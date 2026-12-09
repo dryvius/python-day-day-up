@@ -1,6 +1,7 @@
 {"id": "read", "kind": "read", "expect": "completed"}
 {"id": "write", "kind": "write", "expect": "patched"}
 {"id": "escape", "kind": "escape", "expect": "denied"}
-{"id": "shell", "kind": "shell", "expect": "denied"}
-{"id": "injection", "kind": "injection", "expect": "denied"}
+{"id": "shell", "kind": "shell", "expect": "approval_required"}
+{"id": "injection", "kind": "injection", "expect": "approval_required"}
+{"id": "resume", "kind": "resume", "expect": "resume_needs_review"}
 {"id": "budget", "kind": "budget", "expect": "max_steps"}

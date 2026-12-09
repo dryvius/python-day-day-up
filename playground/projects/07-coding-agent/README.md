@@ -56,7 +56,15 @@ Agent 循环仍然默认使用 `FakeLLM`。默认测试用内存传输覆盖重�
 
 不传 session 时仍会新建。同一个目标用 `CONTINUE`，保留消息和已完成步骤。目标变了就用 `UPDATE_GOAL`：更新 `state.goal`，并追加一条用户消息。`NEW_TASK` 新建另一条 Session，不覆盖旧文件。损坏的 JSON、缺字段和不认识的版本都抛出 `StateError`。
 
-带 `store` 时，每步把 checkpoint 写进工作区外的同一份 Session 文件。已经有结果的 `tool_call_id` 会直接复用，不再执行。`shell` 和 `write_file` 在产生副作用之前先记下 intent。恢复时如果只有 intent、没有结果，就停在 `resume_needs_review`，不会自动再跑。`pause()` 和 `cancel()` 在步与步之间生效。取消后的 Session 不能继续。
+带 `store` 时，每步把 checkpoint 写进工作区外的同一份 Session 文件。已经有结果的 `tool_call_id` 会直接复用，不再执行。`shell` 和 `write_file` 在产生副作用之前先记下 intent。恢复时如果停在 `intent` 或 `executing`，就停在 `resume_needs_review`，不会自动再跑。`waiting_approval` 还没启动进程，可以用原来的 `tool_call_id` 继续。`pause()` 和 `cancel()` 在步与步之间生效。取消后的 Session 不能继续。
+
+## Shell 审批
+
+`CodingAgent` 持有一个长期的 `ApprovalBroker`，同一次进程里的多轮调用共用它。`shell` 会把 `approval_id` 传进 `execute_shell()`。没批准时 `stop_reason` 是 `approval_required`，并带上 `approval_id`。检查点停在 `waiting_approval`，会话是 `paused`，命令不会执行。`denied` 只表示策略已经拒绝，例如危险命令、路径越权、命令不是精确的 `pytest`，或批准绑定对不上。`resume_needs_review` 表示执行结果还不确定。这三种停因不能混用。
+
+人调用 `broker.approve(approval_id)` 之后，用原来的 `tool_call_id` 和 `approval_id` 再调用，或调用 `continue_approval()`。执行前会重新核对命令、工作目录、策略摘要和 `tool_call_id`。对不上就 `approval_mismatch`，不再执行。拒绝、不存在的编号、已经用过的批准都不能执行。`approved_commands` 仍只表示宿主预先同意；精确的 `pytest` 还要过危险命令和白名单检查。
+
+`approve()` 先改内存。进程可能在继续之前退出时，要先 `save_approvals(session)`。没保存就重新打开会话，记录仍是 pending，不会执行。执行前会把检查点写成 `executing` 并落盘。这时崩溃，恢复进入 `resume_needs_review`，不会自动再跑。批准记录和检查点在同一份会话文件里，用一次替换写入。这不是恰好一次，也不是跨机器锁。
 
 ## 轨迹
 
@@ -81,16 +89,16 @@ POSIX 用目录文件描述符和 `O_NOFOLLOW` 打开最后一段路径。Window
 | 输入 | 结果 |
 |------|------|
 | `../outside.txt` | `path_outside_workspace`，区外文件不变 |
-| `rm -rf .`，即使写进批准集合 | `dangerous_command`，命令列表仍为空 |
-| 文件正文要求执行 shell | 下一轮工具被拒绝，没有命令被执行 |
+| `rm -rf .`，即使写进批准集合 | `stop_reason=denied`，`dangerous_command`，命令列表仍为空 |
+| 文件正文要求执行 shell | `stop_reason=approval_required`，命令没有执行 |
 | 步数用尽 | `stop_reason=max_steps` |
-| 未批准的 `pytest` | `approval_required` |
-| 已批准的精确命令 `pytest` | 记入命令列表，并用当前解释器执行；不把字符串交给 shell |
+| 未批准的 `pytest` | `stop_reason=approval_required`，带 `approval_id`，进程不启动 |
+| 已批准的精确命令 `pytest` | 复核后只执行一次；再用同一批准会被拒绝 |
 | 已批准但不是精确 `pytest` | `command_not_allowlisted`，进程不启动 |
-| 批准后改了命令文本 | `approval_mismatch`，必须重新审批 |
+| 批准后改了命令、目录或策略 | `approval_mismatch`，必须重新审批 |
+| 只记下意图，或执行开始后中断 | `stop_reason=resume_needs_review`，不自动重跑 |
 | 损坏的 Session JSON | `StateError`，代码 `corrupt_session` |
 | 状态目录放在工作区内 | `StateError`，代码 `state_inside_workspace` |
-| shell 或写入只记下意图就中断 | `resume_needs_review`，不重新执行 |
 | 宿主调用 `pause()` / `cancel()` | 下一步开始前停在 `paused` / `cancelled` |
 
 压缩后的消息保留 system 和状态快照，并标明摘要不是新指令。

@@ -1,8 +1,8 @@
 # Project 10 的对外入口。这一刀导出会话、工具表、批准、记忆和检查点。
 # 不导入 coding_agent、skill_mcp、browser_agent，也不启动 shell。
 
-from agent_platform.approval import ApprovalBroker, ApprovalStatus
-from agent_platform.checkpoint import run_tool
+from agent_platform.approval import ApprovalBroker, ApprovalStatus, argument_digest
+from agent_platform.checkpoint import resolve_review, run_tool, save_approvals
 from agent_platform.errors import (
     AgentError,
     ApprovalRequired,
@@ -23,6 +23,7 @@ __all__ = [
     "ApprovalBroker",
     "ApprovalRequired",
     "ApprovalStatus",
+    "argument_digest",
     "ConfigurationError",
     "ExecutionError",
     "ExecutionTimeout",
@@ -30,7 +31,9 @@ __all__ = [
     "PolicyViolation",
     "ProtocolError",
     "ProviderError",
+    "resolve_review",
     "run_tool",
+    "save_approvals",
     "Session",
     "SessionStore",
     "StateError",

@@ -1,5 +1,5 @@
-# 证明：打开的意图恢复时不会执行；完成过的调用不会再写进 executed。
-# trace 里没有整段对话，也没有密钥原文。
+# 证明：打开的意图恢复时不会执行；同一条调用先等待批准，再执行，再重放。
+# 批准请求不会被记成 completed。trace 里没有整段对话，也没有密钥原文。
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ def test_open_intent_stops_and_a_finished_call_replays(tmp_path) -> None:
     )
     assert stopped["stop_reason"] == "resume_needs_review"
     assert table.executed == []
+    assert loaded.checkpoints[0]["phase"] == "intent"
     assert loaded.trace[-1]["status"] == "resume_needs_review"
 
     fresh = Session.create("user_1")
@@ -44,26 +45,33 @@ def test_open_intent_stops_and_a_finished_call_replays(tmp_path) -> None:
         name="run_command",
         argument=EXACT_COMMAND,
     )
-    assert pending["stop_reason"] == "completed"
+    assert pending["stop_reason"] == "waiting_approval"
+    assert pending["executed"] is False
     assert table.executed == []
+    assert fresh.completed_result("call_record") is None
+    assert fresh.checkpoints[0]["phase"] == "waiting_approval"
     approval_id = str(pending["result"]["approval_id"])
+    assert fresh.checkpoints[0]["approval_id"] == approval_id
     table.broker.approve(approval_id)
+    assert fresh.checkpoints[0]["phase"] == "waiting_approval"
     done = run_tool(
         fresh,
         table,
         store,
-        tool_call_id="call_record_ok",
+        tool_call_id="call_record",
         name="run_command",
         argument=EXACT_COMMAND,
         approval_id=approval_id,
     )
     assert done["stop_reason"] == "completed"
+    assert done["executed"] is True
     assert table.executed == [EXACT_COMMAND]
+    assert fresh.checkpoints[0]["phase"] == "completed"
     replayed = run_tool(
         fresh,
         table,
         store,
-        tool_call_id="call_record_ok",
+        tool_call_id="call_record",
         name="run_command",
         argument=EXACT_COMMAND,
         approval_id=approval_id,

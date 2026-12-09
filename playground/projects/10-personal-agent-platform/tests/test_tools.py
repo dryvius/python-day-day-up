@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from agent_platform.approval import argument_digest
 from agent_platform.tools import EXACT_COMMAND, ToolTable, policy_digest
 
 
@@ -18,7 +19,12 @@ def test_unapproved_and_mismatched_commands_do_not_run() -> None:
     assert swapped["error"] == "approval_mismatch"
     assert table.executed == []
 
-    other_cwd = table.broker.request(EXACT_COMMAND, cwd="/other", policy_digest=policy_digest())
+    other_cwd = table.broker.request(
+        EXACT_COMMAND,
+        cwd="/other",
+        policy_digest=policy_digest(),
+        argument_hash=argument_digest(EXACT_COMMAND),
+    )
     table.broker.approve(other_cwd.approval_id)
     wrong_dir = table.call("run_command", argument=EXACT_COMMAND, approval_id=other_cwd.approval_id)
     assert wrong_dir["error"] == "approval_mismatch"
