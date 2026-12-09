@@ -457,7 +457,7 @@ ruff check .
 
 **参考：`c1_notes.md`**
 
-```markdown
+````markdown
 # C1：`.env` 加载与生产边界
 
 ## 1. 开发期如何加载
@@ -487,7 +487,7 @@ APP_ENV=dev
 ```
 
 复制为 `.env` 后填写；确保 `.env` 在 `.gitignore`。
-```
+````
 
 ---
 

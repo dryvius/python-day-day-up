@@ -24,15 +24,20 @@
 ### 功能
 
 1. 文件读写限制在工作区根目录内，写文件只允许约定后缀。
-2. `run_tests` 不把模型字符串拼进 shell。
-3. shell 默认拒绝；精确命令 `pytest` 只有被显式批准且不含危险标记时才记录为已执行。
+2. `run_tests` 用列表参数启动 pytest，不把模型字符串拼进 shell。这个执行器不是安全沙箱。
+3. shell 默认拒绝。精确命令 `pytest` 要先批准，执行前再校验；通过后用列表参数真正运行。危险命令即使写进旧的批准集合也不会执行。`approved_commands` 只是宿主预置的决定，不是审批系统本身。
 4. 写入返回 unified diff。
-5. 每次 run 有 `session_id`、`run_id`、trace；超预算时压缩旧消息并保留快照。
+5. 每次 run 有 `session_id`、`run_id`、trace；超预算时压缩旧消息并保留快照。Session 保存在工作区外。带 store 时每步写 checkpoint。已完成的工具调用不会再执行；shell 或写入只有意图、没有结果时，恢复停在 `resume_needs_review`。宿主可以暂停或取消。Trace 保留原字段，并用同一个 `trace_id` 串起模型、工具、审批和恢复；预览是截断的。
 
 ### 非目标
 
 - 不接真实模型，不索引整个语言服务器。
 - 不执行 `rm`、重定向、管道或网络下载。
+- pytest 子进程只用于可信教学代码。超时和工作目录不能代替容器隔离。
+- 工作区拒绝符号链接和超大文件，并且不提供删除。打开文件之后的类型核对不能对抗本机并发替换。
+- 默认 `pytest` 排除 `live`。httpx 只放在可选 extra `live`，不进入 `.[dev]` 和默认 CI。
+- FakeLLM 记录字符估算用量，`estimated` 为 true。这不是供应商账单。
+- `OpenAICompatibleProvider` 在缺少 `LLM_API_KEY`、`LLM_BASE_URL` 或 `LLM_MODEL` 时不会发请求。默认测试不访问网络。真实请求还要 `LLM_LIVE_TESTS=1`。Agent 仍默认使用 FakeLLM。
 
 ## 建议目录
 

@@ -306,7 +306,7 @@ jobs:
 
 #### B. 本课仓库实况：`.github/workflows/projects-ci.yml`
 
-本仓库用 matrix 在九个 `playground/projects/*` 目录分别安装与测试（摘录）：
+本仓库用 matrix 在十个 `playground/projects/*` 目录分别安装与测试（摘录）：
 
 ```yaml
 name: Projects CI
@@ -342,6 +342,7 @@ jobs:
           - playground/projects/07-coding-agent
           - playground/projects/08-skill-mcp
           - playground/projects/09-browser-research-agent
+          - playground/projects/10-personal-agent-platform
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -358,15 +359,16 @@ jobs:
         env:
           APP_API_KEY: ci-development-key
         run: pytest
-      # P4～P9 另有条件步骤跑评测脚本
+      # P4～P9 与 Project 10 另有条件步骤跑评测脚本
 ```
 
 要点：
 
 - 每个项目是独立 working-directory，互不共享安装环境；
 - Fake 路径默认绿；真模型密钥不进入该门禁；
-- P4～P9 在 pytest 之后额外跑评测脚本（见工作流条件步骤）；
+- P4～P9 与 Project 10 在 pytest 之后额外跑评测脚本（见工作流条件步骤）；
 - 完整文件以仓库 [`.github/workflows/projects-ci.yml`](../../.github/workflows/projects-ci.yml) 为准。
+- 上面的 `paths` 只包含项目代码和工作流本身。只改文档时不会重跑九个项目。文档、练习、根 README 和 `scripts/check_docs.py` 的变更由 [`.github/workflows/docs-ci.yml`](../../.github/workflows/docs-ci.yml) 触发，运行 `python scripts/check_docs.py`。这个检查不安装依赖，也不访问网络。
 
 Fake 应通过依赖注入进入被测对象，不要在测试里根据“CI 环境”偷偷改变业务语义：
 

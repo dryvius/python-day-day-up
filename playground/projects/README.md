@@ -14,7 +14,7 @@
 - [Project 8：Skill Pack + MCP](./08-skill-mcp/README.md) — Skill 包、进程内 MCP、工具 ACL、版本与 smoke test。
 - [Project 9：Browser Research Agent](./09-browser-research-agent/README.md) — 公开网页、动作审计、失败恢复与人工确认。
 
-Project 7～9 是进阶实现。主线仍收到 Project 6。
+Project 7～9 是进阶实现。主线仍收到 Project 6。这三个项目的默认 `pytest` 排除 `live` 标记；httpx 和 Playwright 分别放在 `live`、`browser` 可选 extra 中，不进入 `.[dev]`。
 
 ## 通用验证
 

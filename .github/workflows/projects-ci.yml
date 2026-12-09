@@ -31,6 +31,7 @@ jobs:
           - playground/projects/07-coding-agent
           - playground/projects/08-skill-mcp
           - playground/projects/09-browser-research-agent
+          - playground/projects/10-personal-agent-platform
 
     defaults:
       run:
@@ -71,5 +72,6 @@ jobs:
         if: |
           matrix.project == 'playground/projects/07-coding-agent' ||
           matrix.project == 'playground/projects/08-skill-mcp' ||
-          matrix.project == 'playground/projects/09-browser-research-agent'
+          matrix.project == 'playground/projects/09-browser-research-agent' ||
+          matrix.project == 'playground/projects/10-personal-agent-platform'
         run: python eval/run_eval.py

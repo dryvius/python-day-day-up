@@ -92,7 +92,7 @@ async def complete(
 | 路径 | 用途 |
 |------|------|
 | `docs/` | 正文 |
-| `docs/topics/` | 非主线专题（记忆、Harness、MCP、上下文、Skill、协议、编程代理、浏览器、前沿） |
+| `docs/topics/` | 非主线专题。目录以 [`topics/README.md`](./topics/README.md) 为准 |
 | `exercises/` | 练习与验收 |
 | `docs/projects/` | 阶段性项目 |
 | `playground/` | 实验与可跑示例 |
@@ -111,6 +111,22 @@ async def complete(
 - Project 7：`playground/projects/07-coding-agent/`
 - Project 8：`playground/projects/08-skill-mcp/`
 - Project 9：`playground/projects/09-browser-research-agent/`
+- 多 Agent 流水线：`playground/11-agent-core/multi-agent/`
+- 个人助手上下文：`playground/11-agent-core/personal-agent/`
+- 任务评测对照卡：`playground/12-agent-production/task-scorecard/`
+
+## 8. 文档检查
+
+课程页不要求同一套十二个标题。已经公布的结构要保住：后加专题保留学习目标、核心概念、为什么、怎么做、最小示例、易错、自检和导航；Project 7～10 保留项目目标、建议目录、起步建议、里程碑、验收、常见易错、延伸和导航。
+
+在仓库根目录运行：
+
+```bash
+python scripts/test_check_docs.py -q
+python scripts/check_docs.py
+```
+
+它检查围栏是否闭合、相对链接是否落在仓库内、根 README 能否到达 `docs/` 和 `exercises/` 的每一页，以及文档示例里 `python` / `pytest` 写出的 `playground/`、`docs/`、`exercises/` 路径是否存在。教学代码片段不单独编译。练习题里让学习者新建的路径不要求提前存在。不访问网络。
 
 ## 导航
 

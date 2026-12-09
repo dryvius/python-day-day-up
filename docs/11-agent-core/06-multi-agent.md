@@ -1147,6 +1147,8 @@ Supervisor
 
 也可推进 Project 5/6（Tool Agent / Research Agent）——研究类项目若拆多 Agent，请带着本章护栏与克制清单上阵。
 
+离线可跑的研究、写作、审阅流水线在 [多 Agent 专题](../topics/multi-agent.md)。它是进程内函数，不是 A2A。
+
 ## 导航
 
 - 返回模块：[README](./README.md)

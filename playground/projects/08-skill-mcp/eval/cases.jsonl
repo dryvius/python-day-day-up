@@ -4,3 +4,4 @@
 {"id": "budget", "kind": "budget", "expect": "budget_exceeded"}
 {"id": "version", "kind": "version", "expect": "1.2.0"}
 {"id": "smoke", "kind": "smoke", "expect": "ok"}
+{"id": "hostile", "kind": "hostile", "expect": "read_file"}

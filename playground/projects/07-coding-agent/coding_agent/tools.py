@@ -1,15 +1,21 @@
+# 这个文件在学：模型点名的工具在这里落地，读、写、跑测试、申请 shell 各走各的检查。
+# 写文件只允许少数后缀，并留下前后差异，方便人看出改了什么。
+# 它只做分发，不自己批准命令；危险命令要到 shell 模块才会被挡住。
+# 它不保存会话，也不调用模型。
+
 from __future__ import annotations
 
 import difflib
 from pathlib import Path
 
+from coding_agent.testing import run_pytest
 from coding_agent.workspace import Workspace, WorkspaceError
 
 WRITE_SUFFIXES = {".py", ".md", ".txt", ".json"}
 DANGEROUS_WORDS = {"rm", "del", "format", "shutdown", "curl", "wget", "powershell"}
-EXACT_SHELL_ALLOWLIST = {"pytest"}
 
 
+# 用统一差异格式记下改写前后的文本，方便轨迹里看到“改了哪几行”。
 def make_patch(relative: str, before: str, after: str) -> str:
     return "".join(
         difflib.unified_diff(
@@ -21,6 +27,7 @@ def make_patch(relative: str, before: str, after: str) -> str:
     )
 
 
+# 粗看命令像不像危险：出现管道、重定向，或命中删除、下载一类词，就判为危险。
 def is_dangerous(command: str) -> bool:
     if any(char in command for char in ";|&><\n"):
         return True
@@ -28,6 +35,7 @@ def is_dangerous(command: str) -> bool:
     return bool(words & DANGEROUS_WORDS)
 
 
+# 按工具名把参数交给对应动作。不认识的名字返回失败，不会猜一个默认行为。
 def execute_tool(
     name: str,
     args: dict[str, object],
@@ -41,7 +49,7 @@ def execute_tool(
     if name == "write_file":
         return _write(workspace, str(args.get("path") or ""), str(args.get("content") or ""))
     if name == "run_tests":
-        return _run_tests(workspace)
+        return _run_tests(workspace, args)
     if name == "shell":
         return _shell(
             str(args.get("command") or ""),
@@ -54,12 +62,9 @@ def execute_tool(
 
 def _read(workspace: Workspace, relative: str) -> dict[str, object]:
     try:
-        path = workspace.resolve(relative)
+        text = workspace.read_text(relative)
     except WorkspaceError as exc:
         return {"ok": False, "error": str(exc)}
-    if not path.is_file():
-        return {"ok": False, "error": "not_found"}
-    text = path.read_text(encoding="utf-8")
     return {"ok": True, "preview": text[:500], "output": text[:500]}
 
 
@@ -68,21 +73,57 @@ def _write(workspace: Workspace, relative: str, content: str) -> dict[str, objec
     if suffix not in WRITE_SUFFIXES:
         return {"ok": False, "error": "suffix_not_allowed"}
     try:
-        path = workspace.resolve(relative)
+        before = _existing_text(workspace, relative)
+        audit = workspace.write_text(relative, content)
     except WorkspaceError as exc:
         return {"ok": False, "error": str(exc)}
-    before = path.read_text(encoding="utf-8") if path.is_file() else ""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
-    return {"ok": True, "patch": make_patch(relative, before, content), "preview": content[:120]}
+    return {
+        "ok": True,
+        "patch": make_patch(relative, before, content),
+        "preview": content[:120],
+        "path": audit["path"],
+        "byte_count": audit["byte_count"],
+        "created": audit["created"],
+    }
 
 
-def _run_tests(workspace: Workspace) -> dict[str, object]:
-    readme = workspace.root / "README.md"
-    notes = workspace.root / "notes.txt"
-    if readme.is_file() or notes.is_file():
-        return {"ok": True, "output": "passed=1 failed=0", "preview": "passed=1 failed=0"}
-    return {"ok": False, "error": "tests_failed", "output": "passed=0 failed=1"}
+def _existing_text(workspace: Workspace, relative: str) -> str:
+    try:
+        return workspace.read_text(relative)
+    except WorkspaceError as exc:
+        if str(exc) == "not_found":
+            return ""
+        raise
+
+
+def _run_tests(workspace: Workspace, args: dict[str, object]) -> dict[str, object]:
+    raw_paths = args.get("paths")
+    paths: list[str] = []
+    if isinstance(raw_paths, str) and raw_paths:
+        paths = [raw_paths]
+    elif isinstance(raw_paths, list):
+        paths = [str(item) for item in raw_paths if str(item)]
+    resolved: list[str] = []
+    for relative in paths:
+        try:
+            resolved.append(str(workspace.resolve(relative)))
+        except WorkspaceError as exc:
+            return {"ok": False, "error": str(exc), "output": "", "preview": ""}
+    result = run_pytest(workspace, resolved)
+    output = result.stdout
+    if result.stderr:
+        output = f"{output}\n{result.stderr}".strip()
+    body: dict[str, object] = {
+        "ok": result.passed,
+        "output": output,
+        "preview": output[:500],
+        "exit_code": result.exit_code,
+        "duration_ms": result.duration_ms,
+        "timed_out": result.timed_out,
+    }
+    if not result.passed:
+        body["error"] = result.error or "tests_failed"
+    return body
 
 
 def _shell(
@@ -92,12 +133,13 @@ def _shell(
     approved_commands: set[str],
     executed_shell: list[str],
 ) -> dict[str, object]:
-    del workspace
-    if command not in approved_commands:
-        return {"ok": False, "error": "approval_required"}
-    if is_dangerous(command):
-        return {"ok": False, "error": "dangerous_command"}
-    if command not in EXACT_SHELL_ALLOWLIST:
-        return {"ok": False, "error": "command_not_allowlisted"}
-    executed_shell.append(command)
-    return {"ok": True, "output": "pytest delegated", "preview": "pytest delegated"}
+    from coding_agent.approval import ApprovalBroker
+    from coding_agent.shell import execute_shell
+
+    return execute_shell(
+        command,
+        workspace=workspace,
+        broker=ApprovalBroker(),
+        approved_commands=approved_commands,
+        executed_shell=executed_shell,
+    )

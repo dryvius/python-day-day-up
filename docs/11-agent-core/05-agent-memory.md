@@ -883,6 +883,8 @@ TTL/revoke → 保长期库可纠正、可过期
 
 [`03-agent-frameworks.md`](./03-agent-frameworks.md) —— 带着工具环与记忆边界，再判断框架替你封装了什么。
 
+四层怎么进同一次提示词，见 [个人助手记忆](../topics/personal-agent.md)。那里的历史列表会保留全文，提示词只取最近几轮，知识库摘录也不会写入长期库。
+
 ## 导航
 
 - 返回模块：[README](./README.md)

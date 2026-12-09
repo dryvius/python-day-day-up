@@ -1,3 +1,8 @@
+# 这个文件在学：用固定题目给研究助手打分，再和上次保存的基线比较。
+# 题目走内存假浏览器。评测不启动 Playwright，假浏览器也不解析 DNS。
+# 每一题都要求 mutated 为假，因为评测不会替人批准登录或购买。
+# 期望成功的题必须有引用和审计。其余题的引用必须是空列表。
+
 from __future__ import annotations
 
 import argparse
@@ -23,6 +28,7 @@ QUESTIONS = {
 }
 
 
+# 读取同目录的 cases.jsonl。空行跳过，每一行是编号、种类和期望状态。
 def load_cases() -> list[dict[str, str]]:
     return [
         json.loads(line)
@@ -31,6 +37,7 @@ def load_cases() -> list[dict[str, str]]:
     ]
 
 
+# 按种类调用 research。状态要对，且 mutated 为假。成功要有引用，失败引用必须为空。
 def evaluate_case(case: dict[str, str]) -> tuple[bool, str]:
     result = research(QUESTIONS[case["kind"]])
     status = str(result["status"])
@@ -42,6 +49,7 @@ def evaluate_case(case: dict[str, str]) -> tuple[bool, str]:
     return ok, status
 
 
+# 逐题评分，汇总题量、通过数和通过率。这个函数不写基线文件。
 def run() -> dict[str, object]:
     results = []
     for case in load_cases():
@@ -56,6 +64,7 @@ def run() -> dict[str, object]:
     }
 
 
+# 命令行入口。可以更新基线，再比较题量和通过率。有退步或未全过时返回 1。
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run deterministic browser-research evals")
     parser.add_argument("--write-baseline", action="store_true")

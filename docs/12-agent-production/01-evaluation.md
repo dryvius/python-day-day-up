@@ -1210,6 +1210,8 @@ python playground/12-agent-production/evaluation/run_eval.py --break-calc
 
 [`02-observability.md`](./02-observability.md) —— 线上看得见、查得出。
 
+四份现有报告怎么放进同一张卡片、哪些格子必须保持未测量，见 [任务级评测](../topics/agent-evaluation.md)。那一页不合并三个项目，也不重写基线。
+
 ## 导航
 
 - 返回模块：[README](./README.md)

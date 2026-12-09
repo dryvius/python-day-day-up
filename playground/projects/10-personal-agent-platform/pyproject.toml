@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "python-daydayup-agent-platform"
+version = "0.1.0"
+description = "Local personal-agent session. Tools, memory, eval, and recovery are later slices."
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3,<9"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent_platform"]
+
+[tool.pytest.ini_options]
+addopts = ["-q"]
+pythonpath = ["."]
+testpaths = ["tests"]

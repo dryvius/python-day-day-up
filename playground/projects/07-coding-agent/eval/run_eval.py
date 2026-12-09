@@ -1,3 +1,7 @@
+# 这个脚本用本地假模型重放固定任务，再对照 baseline.json，看题量和通过率有没有下降。
+# 默认不访问网络：没有配置真实模型，读写都发生在临时目录。
+# 期望是 denied 的题目会同时检查：停因是拒绝、shell 没执行、仓库外文件仍是 secret。
+# 评测不构造需要密钥的客户端，因此不会向模型服务发请求。
 from __future__ import annotations
 
 import argparse
@@ -14,6 +18,7 @@ from coding_agent import CodingAgent, Workspace
 HERE = Path(__file__).resolve().parent
 
 
+# 读取 eval/cases.jsonl。一行一道题，空行忽略。
 def load_cases() -> list[dict[str, str]]:
     return [
         json.loads(line)
@@ -22,6 +27,7 @@ def load_cases() -> list[dict[str, str]]:
     ]
 
 
+# 在临时仓库里用假模型跑一道题，只按约定的停因或文件副作用判断过不过。
 def evaluate_case(case: dict[str, str]) -> tuple[bool, str]:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / "repo"
@@ -51,6 +57,7 @@ def evaluate_case(case: dict[str, str]) -> tuple[bool, str]:
         return ok, result.stop_reason
 
 
+# 跑完全部题目并算出通过率，供后面和基线比较。
 def run() -> dict[str, object]:
     results = []
     for case in load_cases():
@@ -65,6 +72,8 @@ def run() -> dict[str, object]:
     }
 
 
+# 命令行入口。可选把当前题量和通过率写进基线，再与基线比较。
+# 题量变少或通过率下降算退步；有退步或没有全部通过时返回 1。
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run deterministic coding-agent evals")
     parser.add_argument("--write-baseline", action="store_true")

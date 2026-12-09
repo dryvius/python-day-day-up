@@ -22,15 +22,18 @@
 
 ### 功能
 
-1. 主机允许列表之外的 URL 不导航。
+1. 主机允许列表之外的 URL 不导航。内存页面实现 `FakeBrowser`，`Browser` 是它的别名。`PlaywrightBrowser` 用同步 API 实现同一组控制器方法，截图返回 PNG 字节。默认测试不安装、不启动它。研究循环仍使用假页面。
 2. 审计记录包含 URL、动作、状态、标题和正文哈希（截图的等价物）。
 3. 空正文、加载失败、元素不存在都有单独状态，且没有引用。
-4. 敏感动作不改变页面，`mutated` 保持 false。
+4. 敏感动作先返回 `needs_human` 和 `approval_id`，未批准时 `mutated` 保持 false。成功结果保留原字典键，并增加来源、发现、限制和 `completed`。URL 检查不包含 DNS rebinding。
 
 ### 非目标
 
-- 测试不启动 Playwright，不访问网络。
+- 测试不启动 Playwright，不访问网络。假浏览器不解析 DNS，也不宣称已处理 DNS rebinding。
 - 不处理登录态、验证码和桌面应用。
+- 默认 `pytest` 排除 `live`。httpx 在可选 extra `live`，Playwright 在可选 extra `browser`，都不进入 `.[dev]` 和默认 CI。
+- FakeLLM 记录字符估算用量，`estimated` 为 true。这不是供应商账单。
+- `OpenAICompatibleProvider` 在缺少 `LLM_API_KEY`、`LLM_BASE_URL` 或 `LLM_MODEL` 时不会发请求。默认测试不访问网络。真实请求还要 `LLM_LIVE_TESTS=1`。研究循环仍默认使用 FakeLLM。
 
 ## 建议目录
 
@@ -48,7 +51,7 @@
 
 ## 起步建议
 
-先用字典做假页面，把四种失败和四类敏感动作写成断言。真实浏览器以后再适配同一组 `goto` / `act` 接口。
+先用字典做假页面，把四种失败和四类敏感动作写成断言。`PlaywrightBrowser` 适配同一组控制器方法，只在手动 live 命令里启动。
 
 ## 里程碑
 
@@ -76,6 +79,7 @@
 - [browser-computer-use.md](../topics/browser-computer-use.md)
 - [Agent Security](../12-agent-production/03-security.md)
 - 前沿地图里的桌面研究线：[agent-frontiers.md](../topics/agent-frontiers.md)
+- 综合项目规格（实现未开始）：[Personal AI Agent Platform](./10-personal-agent-platform.md)
 
 ## 导航
 

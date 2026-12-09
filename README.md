@@ -6,7 +6,7 @@
 [Python → Agent 学习路线分享](https://chatgpt.com/share/6acf680e-f448-83ea-8d57-fd52d62e6aac)
 整理与重组。
 
-当前进度：**模块 01～12 正文与练习已齐；Project 1～6 为主线实战，Project 7～9 为进阶实战，说明与可运行参考实现均已齐。** 建议先按主线项目规格独立完成，再对照参考实现；进阶项目放在深度路线。FakeLLM + pytest 保证可测。
+当前进度：**模块 01～12 正文与练习已齐；Project 1～6 为主线实战，Project 7～9 为进阶实战，说明与可运行参考实现均已齐。Project 10 第一刀已有会话、工具表、记忆分层、任务评测和检查点恢复。** 建议先按主线项目规格独立完成，再对照参考实现；进阶项目放在深度路线。FakeLLM + pytest 保证可测。
 
 **环境约定：Python ≥ 3.11**（详见 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md)）。
 
@@ -261,10 +261,11 @@ Python → 工程化 → 异步 → 后端 → 数据库
 7. [Project 7：Coding Agent Harness](docs/projects/07-coding-agent.md) · [运行参考实现](playground/projects/07-coding-agent/)（进阶）
 8. [Project 8：Skill Pack + MCP](docs/projects/08-skill-mcp.md) · [运行参考实现](playground/projects/08-skill-mcp/)（进阶）
 9. [Project 9：Browser Research Agent](docs/projects/09-browser-research-agent.md) · [运行参考实现](playground/projects/09-browser-research-agent/)（进阶）
+10. [Project 10：Personal AI Agent Platform](docs/projects/10-personal-agent-platform.md) · [运行参考实现](playground/projects/10-personal-agent-platform/)（第一刀：会话、工具表、记忆分层、任务评测和检查点恢复）
 
 项目导读：[`docs/projects/README.md`](docs/projects/README.md)
 
-Project 1～6 的参考实现在 `playground/projects/`（独立安装与测试）。Project 7～9 同样独立，但是深度路线上的进阶练习。项目文档里的里程碑 / 验收 `[ ]` 是**学习者自检清单**，与仓库「规格 + 参考实现已齐」不是同一回事——参考实现存在也不代替学习者勾选。
+Project 1～6 的参考实现在 `playground/projects/`（独立安装与测试）。Project 7～9 同样独立，但是深度路线上的进阶练习。Project 10 第一刀有会话、工具表、记忆分层、任务评测和检查点恢复。项目文档里的里程碑 / 验收 `[ ]` 是**学习者自检清单**，与仓库「规格 + 参考实现已齐」不是同一回事——参考实现存在也不代替学习者勾选。
 
 ---
 
@@ -345,6 +346,8 @@ Project 1～6 的参考实现在 `playground/projects/`（独立安装与测试�
 - [x] 现代 Agent 工程升级：上下文工程、Agentic RAG、工具治理、可恢复 loop、运行回放、coding/browser 安全与平台注册表
 - [x] 专题新增：上下文工程、Skill、协议、coding harness、浏览器、前沿地图（前沿内容保持选修）
 - [x] 进阶项目 Project 7～9：Coding Agent、Skill + MCP、Browser Research（FakeLLM、pytest、eval）
+- [x] 专题补齐：长任务、多 Agent、执行环境、个人助手记忆、任务级评测；文档检查见 `scripts/check_docs.py`
+- [x] Project 10 第一刀：会话、工具表、记忆分层、任务评测和检查点恢复已有
 
 ---
 
@@ -352,4 +355,6 @@ Project 1～6 的参考实现在 `playground/projects/`（独立安装与测试�
 
 - 路线参考：[ChatGPT 分享 · Python 到 Agent 学习路线](https://chatgpt.com/share/6acf680e-f448-83ea-8d57-fd52d62e6aac)
 - 全局约定与刻意简化清单：[docs/CONVENTIONS.md](docs/CONVENTIONS.md)
+- 专题目录：[docs/topics/README.md](docs/topics/README.md)
+- 文档检查：`python scripts/check_docs.py`（围栏、内部链接、示例命令路径）
 - 文档以可练习、可演进为主；框架 API 以思想为准，实现细节以你安装的版本文档为准。

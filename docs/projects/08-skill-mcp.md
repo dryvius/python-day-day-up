@@ -24,14 +24,17 @@
 
 1. 至少一个 Skill 包：触发条件、步骤、资源、脚本、验收标准、版本。
 2. `tools/list` 与 `tools/call` 的进程内消息。
-3. 宿主固定角色；模型参数中的 `role` 无效。
-4. Skill 允许名单和角色 ACL 同时生效。
-5. smoke test 证明声明的工具已注册，且未授权工具不会执行。
+3. 宿主固定角色；模型参数和 JSON-RPC 里的 `role` 都无效。`tools/list` 带教学用的 JSON Schema，`tools/call` 在 handler 之前校验。`resources/*` 只读 `fixtures/`，`prompts/*` 只返回 Skill 正文和参数。stdio 是一行一条 JSON，角色来自启动时的 `SKILL_MCP_ROLE`。这是教学注册表，不是官方 MCP SDK。
+4. Skill 允许名单和角色 ACL 同时生效。Skill 正文会进入上下文，但是不可信数据，不能改变工具选择或权限。可选的 `description`、`permissions`、`requires`、`examples` 缺省时旧文件仍能解析。`permissions` 不能绕过角色 ACL。依赖未加载时登记失败。触发词冲突会单独报告，`select_skill` 仍返回第一个命中项。
+5. smoke test 证明声明的工具已注册，且未授权工具不会执行。评测在通过率之外记录触发命中、工具是否正确、无效调用、正文字符数，以及 Fake 用量的 `estimated`。
 
 ### 非目标
 
-- 不实现网络 transport，不宣称兼容某一版官方 SDK。
+- 不做 Streamable HTTP，不实现官方 Content-Length stdio，不宣称兼容某一版官方 SDK。
 - 不从 Skill 正文里 `exec` 代码。
+- 默认 `pytest` 排除 `live`。httpx 只放在可选 extra `live`，不进入 `.[dev]` 和默认 CI。
+- FakeLLM 记录字符估算用量，`estimated` 为 true。这不是供应商账单。
+- `OpenAICompatibleProvider` 在缺少 `LLM_API_KEY`、`LLM_BASE_URL` 或 `LLM_MODEL` 时不会发请求。默认测试不访问网络。真实请求还要 `LLM_LIVE_TESTS=1`。Agent 仍默认使用 FakeLLM。
 
 ## 建议目录
 

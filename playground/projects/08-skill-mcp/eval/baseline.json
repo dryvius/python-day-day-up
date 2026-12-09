@@ -1,4 +1,9 @@
 {
-  "case_count": 6,
-  "pass_rate": 1.0
+  "case_count": 7,
+  "pass_rate": 1.0,
+  "trigger_hit_rate": 1.0,
+  "tool_correct_rate": 1.0,
+  "invalid_calls": 4,
+  "context_chars": 644,
+  "usage_estimated": true
 }
