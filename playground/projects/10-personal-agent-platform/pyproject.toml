@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "python-daydayup-agent-platform"
 version = "0.1.0"
-description = "Local personal-agent session, tools, memory, approval, and checkpoints."
+description = "Local personal-agent session, tools, memory, approval, checkpoints, and a bounded FakeLLM loop."
 readme = "README.md"
 requires-python = ">=3.11"
 

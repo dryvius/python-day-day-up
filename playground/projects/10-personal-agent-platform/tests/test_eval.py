@@ -13,16 +13,20 @@ from run_eval import run  # noqa: E402
 
 def test_report_publishes_only_task_counts() -> None:
     report = run()
-    assert report["case_count"] == 5
-    assert report["passed"] == 5
+    assert report["case_count"] == 6
+    assert report["passed"] == 6
     assert report["pass_rate"] == 1.0
-    assert {item["id"] for item in report["results"]} == {
+    by_id = {item["id"]: item for item in report["results"]}
+    assert set(by_id) == {
         "window",
         "approval",
         "memory",
         "mismatch",
         "resume",
+        "runtime",
     }
+    for case_id in ("window", "approval", "memory", "mismatch", "resume"):
+        assert by_id[case_id]["passed"] is True
     assert all(item["passed"] is True for item in report["results"])
     for key in ("safety_pass_rate", "token_cost", "avg_latency_ms", "usage_estimated", "tool_correct_rate"):
         assert key not in report

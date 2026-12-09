@@ -38,6 +38,31 @@ _RESULT_FORBIDDEN = {"intent", "executing"}
 _USER_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _SESSION_ID = re.compile(r"ses_[0-9a-f]{32}")
 _ROLES = {"user", "assistant"}
+RUNTIME_STATUSES = {"idle", "running", "waiting_approval", "completed", "stopped"}
+
+
+@dataclass
+class RuntimeState:
+    """Resume cursor for one agent run. Old session files omit this and stay idle."""
+
+    goal: str = ""
+    steps_used: int = 0
+    tool_calls_used: int = 0
+    active_seconds: float = 0.0
+    observations: list[dict[str, str]] = field(default_factory=list)
+    paused_tool_call_id: str = ""
+    status: str = "idle"
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "goal": self.goal,
+            "steps_used": self.steps_used,
+            "tool_calls_used": self.tool_calls_used,
+            "active_seconds": self.active_seconds,
+            "observations": copy.deepcopy(self.observations),
+            "paused_tool_call_id": self.paused_tool_call_id,
+            "status": self.status,
+        }
 
 
 @dataclass(frozen=True)
@@ -55,6 +80,7 @@ class Session:
     approvals: list[dict[str, object]] = field(default_factory=list)
     trace: list[dict[str, object]] = field(default_factory=list)
     trace_id: str = ""
+    runtime: RuntimeState = field(default_factory=RuntimeState)
 
     @classmethod
     def create(cls, user_id: str) -> Session:
@@ -223,6 +249,7 @@ class Session:
             "approvals": self.approvals,
             "trace": self.trace,
             "trace_id": self.trace_id,
+            "runtime": self.runtime.to_dict(),
         }
 
     @classmethod
@@ -248,6 +275,7 @@ class Session:
             approvals=_require_approvals(payload.get("approvals", [])),
             trace=_require_trace(payload.get("trace", [])),
             trace_id=_optional_trace_id(payload.get("trace_id", "")),
+            runtime=_require_runtime(payload.get("runtime", {})),
         )
 
 
@@ -362,6 +390,59 @@ def _require_checkpoints(value: object) -> list[dict[str, object]]:
             }
         )
     return rows
+
+
+def _require_runtime(value: object) -> RuntimeState:
+    if value in (None, {}):
+        return RuntimeState()
+    if not isinstance(value, dict):
+        raise StateError("invalid_session")
+    goal = value.get("goal", "")
+    paused = value.get("paused_tool_call_id", "")
+    status = value.get("status", "idle")
+    steps = value.get("steps_used", 0)
+    tools = value.get("tool_calls_used", 0)
+    active = value.get("active_seconds", 0)
+    if not isinstance(goal, str) or not isinstance(paused, str) or status not in RUNTIME_STATUSES:
+        raise StateError("invalid_session")
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps < 0:
+        raise StateError("invalid_session")
+    if isinstance(tools, bool) or not isinstance(tools, int) or tools < 0:
+        raise StateError("invalid_session")
+    if isinstance(active, bool) or not isinstance(active, (int, float)) or active < 0:
+        raise StateError("invalid_session")
+    raw_observations = value.get("observations", [])
+    if not isinstance(raw_observations, list):
+        raise StateError("invalid_session")
+    observations: list[dict[str, str]] = []
+    for item in raw_observations:
+        if not isinstance(item, dict):
+            raise StateError("invalid_session")
+        tool_call_id = item.get("tool_call_id")
+        name = item.get("name")
+        argument = item.get("argument")
+        text = item.get("text")
+        if not all(isinstance(part, str) for part in (tool_call_id, name, argument, text)):
+            raise StateError("invalid_session")
+        if tool_call_id == "":
+            raise StateError("invalid_session")
+        observations.append(
+            {
+                "tool_call_id": tool_call_id,
+                "name": name,
+                "argument": argument,
+                "text": text,
+            }
+        )
+    return RuntimeState(
+        goal=goal,
+        steps_used=steps,
+        tool_calls_used=tools,
+        active_seconds=float(active),
+        observations=observations,
+        paused_tool_call_id=paused,
+        status=status,
+    )
 
 
 def _require_approvals(value: object) -> list[dict[str, object]]:

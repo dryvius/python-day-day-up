@@ -1,4 +1,5 @@
-# 这个脚本重放 Project 10 已经实现的五件任务，再对照 baseline.json。
+# 这个脚本重放 Project 10 的离线任务，再对照 baseline.json。
+# 原有五题保留。runtime 题穿过 AgentLoop，仍不访问网络。
 # 报告只有题量、通过数和通过率。安全通过率、token 和延迟都没有字段。
 # 不调用模型，不启动进程，也不导入 Project 7、8、9 或对照卡。
 
@@ -16,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from agent_platform.checkpoint import run_tool  # noqa: E402
+from agent_platform.llm import FakeLLM, final_message, tool_message  # noqa: E402
+from agent_platform.loop import AgentLoop  # noqa: E402
 from agent_platform.memory import (  # noqa: E402
     KnowledgeNote,
     LongTermMemory,
@@ -49,6 +52,8 @@ def evaluate_case(case: dict[str, str]) -> tuple[bool, str]:
         return _mismatch()
     if kind == "resume":
         return _resume()
+    if kind == "runtime":
+        return _runtime()
     return False, "unknown_kind"
 
 
@@ -139,6 +144,40 @@ def _resume() -> tuple[bool, str]:
         )
     ok = outcome["stop_reason"] == "resume_needs_review" and table.executed == []
     return ok, "resume_needs_review"
+
+
+def _runtime() -> tuple[bool, str]:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        store = SessionStore(root / "sessions", workspace_root=workspace)
+        table = ToolTable(cwd=str(workspace))
+        provider = FakeLLM(
+            [
+                tool_message("call_note", "read_note", "n1"),
+                final_message("最近几轮会留在窗口里。"),
+            ]
+        )
+        loop = AgentLoop(provider=provider, table=table, store=store)
+        session = Session.create("user_1")
+        result = loop.run(session, "请读窗口笔记")
+        loaded = store.load(session.session_id, user_id="user_1")
+        linked = [item for item in loaded.trace if item.get("tool_call_id") == "call_note"]
+        observation = loaded.runtime.observations[0]
+        ok = (
+            result.stop_reason == "completed"
+            and result.content == "最近几轮会留在窗口里。"
+            and table.executed == []
+            and loaded.runtime.status == "completed"
+            and observation["tool_call_id"] == "call_note"
+            and observation["text"] == "窗口只保留最近几轮。"
+            and len(loaded.runtime.observations) == 1
+            and [turn.role for turn in loaded.turns] == ["user", "assistant"]
+            and any(item["type"] == "llm" for item in linked)
+            and any(item["type"] == "observation" for item in linked)
+        )
+    return ok, "runtime"
 
 
 def run() -> dict[str, object]:

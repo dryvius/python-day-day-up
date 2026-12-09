@@ -17,7 +17,10 @@ POLICY_VERSION = "agent-platform-tools-v1|run_command=record ok|shell=false"
 EXACT_COMMAND = "record ok"
 _DANGEROUS_TOKENS = ("rm", "sudo", "mkfs", "shutdown")
 _SHELL_MARKS = ("&&", "|", ">", "<", ";")
-_NOTES = {"n1": "窗口只保留最近几轮。"}
+_NOTES = {
+    "n1": "窗口只保留最近几轮。",
+    "n2": "长期记忆和知识库是两个桶。",
+}
 
 
 def policy_digest() -> str:

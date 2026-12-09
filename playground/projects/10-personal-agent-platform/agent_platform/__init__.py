@@ -3,6 +3,10 @@
 
 from agent_platform.approval import ApprovalBroker, ApprovalStatus, argument_digest
 from agent_platform.checkpoint import resolve_review, run_tool, save_approvals
+from agent_platform.context import ContextBuilder
+from agent_platform.llm import AssistantMessage, FakeLLM, ModelProvider, ToolCall
+from agent_platform.loop import AgentLoop, RunResult
+from agent_platform.router import ToolRouter
 from agent_platform.errors import (
     AgentError,
     ApprovalRequired,
@@ -20,7 +24,11 @@ from agent_platform.tools import ToolTable
 
 __all__ = [
     "AgentError",
+    "AgentLoop",
     "ApprovalBroker",
+    "AssistantMessage",
+    "ContextBuilder",
+    "FakeLLM",
     "ApprovalRequired",
     "ApprovalStatus",
     "argument_digest",
@@ -29,12 +37,16 @@ __all__ = [
     "ExecutionTimeout",
     "LongTermMemory",
     "PolicyViolation",
+    "ModelProvider",
     "ProtocolError",
     "ProviderError",
     "resolve_review",
+    "RunResult",
     "run_tool",
     "save_approvals",
     "Session",
+    "ToolCall",
+    "ToolRouter",
     "SessionStore",
     "StateError",
     "ToolTable",
