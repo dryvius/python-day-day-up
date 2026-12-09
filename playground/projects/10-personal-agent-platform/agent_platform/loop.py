@@ -318,10 +318,12 @@ class AgentLoop:
         return session.runtime.active_seconds + max(0.0, now - self._segment_start)
 
     def _freeze(self, session: Session) -> None:
+        # 再读一次时钟。模型补全返回或失败时，耗时才算进这一段，不能沿用调用前的采样。
         if self._last_now is None:
             return
-        session.runtime.active_seconds += max(0.0, self._last_now - self._segment_start)
-        self._segment_start = self._last_now
+        now = self._sample()
+        session.runtime.active_seconds += max(0.0, now - self._segment_start)
+        self._segment_start = now
 
     def _event(
         self,

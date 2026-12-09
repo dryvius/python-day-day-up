@@ -27,6 +27,14 @@ def _user_text(messages: list[dict[str, str]]) -> str:
     return "\n".join(item["content"] for item in messages if item["role"] == "user")
 
 
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
 def test_read_note_returns_a_final_answer(tmp_path, monkeypatch) -> None:
     calls = {"prompt": 0, "memory": 0}
     from agent_platform.context import assemble_memory as real_memory
@@ -192,7 +200,8 @@ def test_max_steps_stops_before_another_model_call(tmp_path, monkeypatch) -> Non
     assert dispatched == []
     assert table.executed == []
 
-    clock = iter([0.0, 0.0, 10.0])
+    # 结束时会再读一次时钟。最后一个读数停在同一时刻，超时仍发生在工具调用之前。
+    clock = iter([0.0, 0.0, 10.0, 10.0])
     late = FakeLLM([tool_message("call_late", "read_note", "n1")])
     loop, session, table = _loop(
         tmp_path / "time",
@@ -232,7 +241,7 @@ def test_max_tool_calls_stops_before_another_tool(tmp_path, monkeypatch) -> None
 
 
 def test_timeout_is_checked_before_the_next_call(tmp_path) -> None:
-    before = iter([0.0, 10.0])
+    before = iter([0.0, 10.0, 10.0])
     provider = FakeLLM([final_message("来不及")])
     loop, session, table = _loop(tmp_path, provider, timeout_s=1, clock=lambda: next(before))
     stopped = loop.run(session, "现在就超时")
@@ -240,7 +249,7 @@ def test_timeout_is_checked_before_the_next_call(tmp_path) -> None:
     assert provider.seen == []
     assert table.executed == []
 
-    between = iter([0.0, 0.0, 0.0, 10.0])
+    between = iter([0.0, 0.0, 0.0, 10.0, 10.0])
     again = FakeLLM(
         [
             tool_message("call_note", "read_note", "n1"),
@@ -251,6 +260,38 @@ def test_timeout_is_checked_before_the_next_call(tmp_path) -> None:
     paused = loop.run(session, "读完再超时")
     assert paused.stop_reason == "timeout"
     assert len(again.seen) == 1
+    assert table.executed == []
+
+
+def test_final_answer_time_is_added_to_active_seconds(tmp_path) -> None:
+    clock = _Clock()
+
+    class SlowFinal:
+        def complete(self, messages: list[dict[str, str]]) -> AssistantMessage:
+            clock.now = 8.0
+            return final_message("好")
+
+    loop, session, table = _loop(tmp_path, SlowFinal(), timeout_s=30, clock=clock)
+    result = loop.run(session, "直接回答")
+    assert result.stop_reason == "completed"
+    assert result.content == "好"
+    assert session.runtime.active_seconds == 8.0
+    assert table.executed == []
+
+
+def test_provider_error_time_is_added_to_active_seconds(tmp_path) -> None:
+    clock = _Clock()
+
+    class SlowFail:
+        def complete(self, messages: list[dict[str, str]]) -> AssistantMessage:
+            clock.now = 5.0
+            raise ProviderError("script_exhausted")
+
+    loop, session, table = _loop(tmp_path, SlowFail(), timeout_s=30, clock=clock)
+    with pytest.raises(ProviderError, match="script_exhausted"):
+        loop.run(session, "补全失败")
+    assert session.runtime.active_seconds == 5.0
+    assert session.runtime.status == "stopped"
     assert table.executed == []
 
 
